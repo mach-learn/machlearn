@@ -36,6 +36,11 @@ WAVE_2=(preprocessing)
 WAVE_3=(linear metrics model-selection trees)
 WAVE_4=(unsupervised)
 
+# crates.io rate-limits the publish endpoint and returns 429 if crates are
+# published back-to-back; space real publishes out by this many seconds.
+PUBLISH_DELAY_SECONDS=60
+PUBLISHED_ONE_ALREADY=false
+
 crate_name_for_dir() {
   case "$1" in
     core) echo machlearn-core ;;
@@ -155,8 +160,14 @@ publish_one() {
     return 0
   fi
 
+  if [ "$PUBLISHED_ONE_ALREADY" = true ]; then
+    log "Waiting ${PUBLISH_DELAY_SECONDS}s before the next publish (crates.io rate-limits back-to-back publishes with HTTP 429)"
+    sleep "$PUBLISH_DELAY_SECONDS"
+  fi
+
   log "Publishing $name for real"
   (cd "$path" && cargo publish)
+  PUBLISHED_ONE_ALREADY=true
   wait_for_propagation "$name" "$VERSION"
 }
 
