@@ -13,7 +13,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-publish = false
+publish = true
 repository = "https://github.com/jmishra01/machlearn"
 homepage = "https://github.com/jmishra01/machlearn"
 readme = "README.md"
@@ -24,7 +24,7 @@ categories = ["algorithms", "science"]
 approx = "0.5"
 arrow-array = { version = "59.2.0", default-features = false }
 arrow-schema = { version = "59.2.0", default-features = false }
-bincode = "3.0.0"
+bincode = { version = "2.0.1", default-features = false, features = ["std", "serde"] }
 ndarray = "0.17.2"
 faer = { version = "0.24.4", default-features = false, features = ["linalg", "std"] }
 rand = { version = "0.10.2", default-features = false, features = ["std", "std_rng"] }
@@ -55,6 +55,7 @@ homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
+exclude = [".github", ".idea", "docs", "TODO.md"]
 
 [lints]
 workspace = true
@@ -86,13 +87,13 @@ ndarray.workspace = true
 rayon = { workspace = true, optional = true }
 arrow-array = { workspace = true, optional = true }
 arrow-schema = { workspace = true, optional = true }
-machlearn-core = { path = "crates/core" }
-machlearn-preprocessing = { path = "crates/preprocessing" }
-machlearn-linear = { path = "crates/linear" }
-machlearn-trees = { path = "crates/trees" }
-machlearn-unsupervised = { path = "crates/unsupervised" }
-machlearn-model-selection = { path = "crates/model-selection" }
-machlearn-metrics = { path = "crates/metrics" }
+machlearn-core = { path = "crates/core", version = "0.1.0" }
+machlearn-preprocessing = { path = "crates/preprocessing", version = "0.1.0" }
+machlearn-linear = { path = "crates/linear", version = "0.1.0" }
+machlearn-trees = { path = "crates/trees", version = "0.1.0" }
+machlearn-unsupervised = { path = "crates/unsupervised", version = "0.1.0" }
+machlearn-model-selection = { path = "crates/model-selection", version = "0.1.0" }
+machlearn-metrics = { path = "crates/metrics", version = "0.1.0" }
 
 [dev-dependencies]
 approx = "0.5.1"

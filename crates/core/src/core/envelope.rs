@@ -85,7 +85,8 @@ impl<T> ModelEnvelope<T> {
     where
         T: serde::Serialize,
     {
-        bincode::serialize(self).map_err(|error| MlError::SerializationError(error.to_string()))
+        bincode::serde::encode_to_vec(self, bincode::config::legacy())
+            .map_err(|error| MlError::SerializationError(error.to_string()))
     }
 
     /// Decodes an envelope previously written by [`Self::to_bincode`].
@@ -98,7 +99,9 @@ impl<T> ModelEnvelope<T> {
     where
         T: serde::de::DeserializeOwned,
     {
-        bincode::deserialize(bytes).map_err(|error| MlError::SerializationError(error.to_string()))
+        bincode::serde::decode_from_slice(bytes, bincode::config::legacy())
+            .map(|(envelope, _)| envelope)
+            .map_err(|error| MlError::SerializationError(error.to_string()))
     }
 
     /// Encodes this envelope with [`Self::to_bincode`] and writes it to
