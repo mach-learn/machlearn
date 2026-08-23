@@ -14,8 +14,8 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 publish = true
-repository = "https://github.com/jmishra01/machlearn"
-homepage = "https://github.com/jmishra01/machlearn"
+repository = "https://github.com/mach-learn/machlearn"
+homepage = "https://github.com/mach-learn/machlearn"
 readme = "README.md"
 keywords = ["machine-learning", "ml", "statistics", "ndarray", "data-science"]
 categories = ["algorithms", "science"]
@@ -55,7 +55,7 @@ homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = [".github", ".idea", "docs", "TODO.md"]
+exclude = [".github", ".idea", "docs", "TODO.md", "scripts"]
 
 [lints]
 workspace = true
