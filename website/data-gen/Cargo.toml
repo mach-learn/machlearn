@@ -1,0 +1,15 @@
+# Generates website/src/lib/data/iris-runs.json with MachLearn itself.
+# Run from the repository root:
+#   cargo run --release --manifest-path website/data-gen/Cargo.toml
+[package]
+name = "website-data-gen"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+machlearn = { path = "../..", features = ["csv"] }
+serde_json = "1"
+
+# Keep this helper out of the library's workspace.
+[workspace]
