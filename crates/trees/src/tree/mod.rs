@@ -8,6 +8,6 @@ pub use decision_tree_classifier::{DecisionTreeClassifier, FittedDecisionTreeCla
 pub use decision_tree_regressor::{DecisionTreeRegressor, FittedDecisionTreeRegressor};
 
 pub(crate) use common::{
-    Criterion, GiniCriterion, GrowthLimits, Node, VarianceCriterion, build_tree,
+    Criterion, GiniCriterion, GrowthLimits, Moments, Node, VarianceCriterion, build_tree,
     feature_importances, validate_min_samples_leaf, validate_min_samples_split,
 };

@@ -5,11 +5,11 @@ use machlearn::{
     AdaBoostClassifier, BernoulliNaiveBayes, DBSCAN, Dataset, DecisionTreeRegressor,
     ElasticNetRegression, GaussianMixture, GradientBoostingClassifier, GradientBoostingRegressor,
     KFold, KMeans, LassoRegression, LinearDiscriminantAnalysis, MinMaxScaler,
-    MultinomialNaiveBayes, OneHotEncoder, PolynomialFeatures, PrincipalComponentAnalysis,
-    ScoreDirection, SelectKBest, SplitOptions, StandardScaler, VarianceThreshold, accuracy_score,
-    f_regression, learning_curve, mean_absolute_error, mean_squared_error, multiclass_log_loss,
-    permutation_importance, roc_auc_score_ovr, root_mean_squared_error, train_test_split,
-    validation_curve,
+    MulticlassGradientBoostingClassifier, MultinomialNaiveBayes, OneHotEncoder, PolynomialFeatures,
+    PrincipalComponentAnalysis, ScoreDirection, SelectKBest, SplitOptions, StandardScaler,
+    VarianceThreshold, accuracy_score, f_regression, learning_curve, mean_absolute_error,
+    mean_squared_error, multiclass_log_loss, permutation_importance, roc_auc_score_ovr,
+    root_mean_squared_error, train_test_split, validation_curve,
 };
 use ndarray::{Array1, Array2};
 use proptest::prelude::*;
@@ -335,6 +335,30 @@ proptest! {
         let dataset = Dataset::new(records.clone(), targets).unwrap();
 
         let model = GradientBoostingClassifier::new()
+            .with_n_estimators(10)
+            .unwrap()
+            .fit(&dataset)
+            .unwrap();
+
+        let probabilities = model.predict_probabilities(records.view()).unwrap();
+        for row in probabilities.rows() {
+            prop_assert!((row.sum() - 1.0).abs() < 1.0e-6);
+            for &value in row {
+                prop_assert!((-1.0e-9..=1.0 + 1.0e-9).contains(&value));
+            }
+        }
+    }
+
+    /// Multiclass gradient-boosted probabilities are always bounded and sum to
+    /// one, for arbitrary training data with three observed classes.
+    #[test]
+    fn multiclass_gradient_boosting_probabilities_are_normalized(
+        records in matrix_strategy(4, 15, 1, 4),
+    ) {
+        let targets = Array1::from_shape_fn(records.nrows(), |row| u8::try_from(row % 3).unwrap());
+        let dataset = Dataset::new(records.clone(), targets).unwrap();
+
+        let model = MulticlassGradientBoostingClassifier::new()
             .with_n_estimators(10)
             .unwrap()
             .fit(&dataset)

@@ -31,9 +31,10 @@ pub use crate::discriminant_analysis::{
 };
 pub use crate::ensemble::{
     AdaBoostClassifier, FittedAdaBoostClassifier, FittedGradientBoostingClassifier,
-    FittedGradientBoostingRegressor, FittedRandomForestClassifier, FittedRandomForestRegressor,
-    GradientBoostingClassifier, GradientBoostingRegressor, MaxFeatures, RandomForestClassifier,
-    RandomForestRegressor,
+    FittedGradientBoostingRegressor, FittedMulticlassGradientBoostingClassifier,
+    FittedRandomForestClassifier, FittedRandomForestRegressor, GradientBoostingClassifier,
+    GradientBoostingRegressor, MaxFeatures, MulticlassGradientBoostingClassifier,
+    RandomForestClassifier, RandomForestRegressor,
 };
 pub use crate::feature_selection::{
     FittedSelectKBest, FittedVarianceThreshold, SelectKBest, VarianceThreshold, f_classif,
