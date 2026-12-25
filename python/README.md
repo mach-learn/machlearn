@@ -24,7 +24,8 @@ currently exposes:
   `GaussianNaiveBayes`)
 - `GradientBoostingRegressor` (`Dataset`-based), `GradientBoostingClassifier`
   and `AdaBoostClassifier` (raw-array-based, binary, like
-  `LogisticRegression`)
+  `LogisticRegression`), and `MulticlassGradientBoostingClassifier` (three or
+  more classes, with a numpy `.classes` array like `GaussianNaiveBayes`)
 - `DBSCAN` (no `predict` for new points — only `.labels()` for the fitted
   rows, with noise encoded as `-1`), `GaussianMixture`, and `PCA`
 - `MultinomialNaiveBayes` and `BernoulliNaiveBayes` (same multi-class,

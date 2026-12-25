@@ -49,6 +49,7 @@ root.
 | `random_forest_regressor`        | Bootstrap-aggregated trees, averaged predictions, and feature importances                                    | `cargo run --example random_forest_regressor`                        |
 | `gradient_boosting_regressor`    | Sequential residual-fitting trees minimizing squared error                                                   | `cargo run --example gradient_boosting_regressor`                    |
 | `gradient_boosting_classifier`   | Sequential residual-fitting trees minimizing log loss                                                        | `cargo run --example gradient_boosting_classifier`                   |
+| `multiclass_gradient_boosting_classifier` | One tree per class and round minimizing multiclass log loss                                                  | `cargo run --example multiclass_gradient_boosting_classifier`        |
 | `adaboost_classifier`            | Reweighting samples across boosted decision stumps (discrete SAMME)                                          | `cargo run --example adaboost_classifier`                            |
 | `permutation_importance`         | Ranking features by shuffled-column score degradation, for any model                                         | `cargo run --example permutation_importance`                         |
 | `kmeans`                         | k-means++ initialization, cluster assignment, and inertia                                                    | `cargo run --example kmeans`                                         |

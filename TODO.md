@@ -100,6 +100,7 @@ Status markers:
 ## 11. Boosting and model-agnostic evaluation
 
 - [x] Gradient-boosted decision trees (classifier and regressor)
+- [x] Multiclass gradient boosting via softmax log loss
 - [x] AdaBoost classifier
 - [x] Model-agnostic permutation feature importance
 
