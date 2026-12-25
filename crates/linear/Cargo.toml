@@ -21,7 +21,7 @@ serde = ["dep:serde", "ndarray/serde", "machlearn-core/serde"]
 [dependencies]
 ndarray.workspace = true
 serde = { workspace = true, optional = true }
-machlearn-core = { path = "../core", version = "0.1.0" }
+machlearn-core = { path = "../core", version = "0.2.0" }
 
 [dev-dependencies]
 approx.workspace = true

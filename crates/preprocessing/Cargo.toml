@@ -24,6 +24,6 @@ arrow = ["dep:arrow-array", "dep:arrow-schema"]
 ndarray.workspace = true
 csv = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-machlearn-core = { path = "../core", version = "0.1.0" }
+machlearn-core = { path = "../core", version = "0.2.0" }
 arrow-array = { workspace = true, optional = true }
 arrow-schema = { workspace = true, optional = true }
