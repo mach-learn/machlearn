@@ -92,7 +92,7 @@
 						<tr><td><code>arrow</code></td><td>Load arrays from an Arrow <code>RecordBatch</code></td></tr>
 						<tr><td><code>serde</code></td><td>Serialize fitted models, with a version tag</td></tr>
 						<tr><td><code>bincode</code></td><td>Save models in a compact binary format</td></tr>
-						<tr><td><code>parallel</code></td><td>Use several cores for cross-validation and search</td></tr>
+						<tr><td><code>parallel</code></td><td>Use several cores for random forest training, cross-validation and search</td></tr>
 					</tbody>
 				</table>
 			</div>
