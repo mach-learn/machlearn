@@ -1,9 +1,15 @@
+// ndarray views are lightweight descriptors; accepting them by value avoids
+// requiring callers to borrow temporary views.
+#![allow(clippy::needless_pass_by_value)]
+
 use ndarray::{Array1, ArrayView1, ArrayView2, Axis};
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 use super::Fold;
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
+use machlearn_core::core::{
+    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_sample_weights,
+};
 
 /// Scores produced by evaluating an estimator across multiple folds.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,7 +73,9 @@ where
     for<'actual, 'predicted> Scorer:
         Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
-    cross_validate_with_scorer(estimator, dataset, folds, &scorer)
+    score_folds(dataset.n_samples(), folds, |fold| {
+        score_fold(estimator, dataset, fold, &scorer)
+    })
 }
 
 /// Fits and scores an estimator across folds in parallel.
@@ -94,59 +102,121 @@ where
     for<'actual, 'predicted> Scorer:
         Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
-    cross_validate_parallel_with_scorer(estimator, dataset, folds, &scorer)
-}
-
-pub(super) fn cross_validate_with_scorer<Target, Estimator, Model, Prediction, Scorer>(
-    estimator: &Estimator,
-    dataset: &Dataset<Target>,
-    folds: &[Fold],
-    scorer: &Scorer,
-) -> Result<CrossValidationScores>
-where
-    Target: Clone,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
-    for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
-    for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
-{
-    validate_folds(folds, dataset.n_samples())?;
-
-    let mut fold_scores = Vec::with_capacity(folds.len());
-    for (fold_index, fold) in folds.iter().enumerate() {
-        fold_scores.push(evaluate_fold(estimator, dataset, fold, fold_index, scorer)?);
-    }
-    Ok(CrossValidationScores {
-        scores: fold_scores,
+    score_folds_parallel(dataset.n_samples(), folds, |fold| {
+        score_fold(estimator, dataset, fold, &scorer)
     })
 }
 
-#[cfg(feature = "parallel")]
-pub(super) fn cross_validate_parallel_with_scorer<Target, Estimator, Model, Prediction, Scorer>(
+/// Fits and scores an estimator independently for every supplied fold, with
+/// one sample weight per row of `dataset`.
+///
+/// Each fold fits with the weights of its training rows, and passes the
+/// weights of its test rows to `scorer`. The weighted metrics fit that role
+/// directly, such as `mean_squared_error_with_weights`; a scorer that should
+/// treat test rows equally can ignore its last argument. The folds themselves
+/// still count equally in [`CrossValidationScores::mean`].
+///
+/// # Errors
+///
+/// Returns the same errors as [`cross_validate`], and an error when the
+/// weight count differs from the row count, a weight is negative or
+/// non-finite, or the weights do not have a positive, finite sum. The
+/// training rows of every fold must have a positive total weight, and so must
+/// the test rows when the scorer uses weights.
+pub fn cross_validate_with_weights<Target, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
     dataset: &Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
     folds: &[Fold],
-    scorer: &Scorer,
+    scorer: Scorer,
+) -> Result<CrossValidationScores>
+where
+    Target: Clone,
+    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
+    for<'actual, 'predicted, 'weights> Scorer: Fn(
+        ArrayView1<'actual, Target>,
+        ArrayView1<'predicted, Prediction>,
+        ArrayView1<'weights, f64>,
+    ) -> Result<f64>,
+{
+    validate_sample_weights(weights, dataset.n_samples())?;
+    score_folds(dataset.n_samples(), folds, |fold| {
+        score_fold_with_weights(estimator, dataset, weights, fold, &scorer)
+    })
+}
+
+/// Fits and scores an estimator across folds in parallel, with one sample
+/// weight per row of `dataset`.
+///
+/// This is the parallel counterpart to [`cross_validate_with_weights`]. Fold
+/// scores and errors retain input-fold order regardless of execution order.
+///
+/// # Errors
+///
+/// Returns the same errors as [`cross_validate_with_weights`].
+#[cfg(feature = "parallel")]
+pub fn cross_validate_parallel_with_weights<Target, Estimator, Model, Prediction, Scorer>(
+    estimator: &Estimator,
+    dataset: &Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
+    folds: &[Fold],
+    scorer: Scorer,
 ) -> Result<CrossValidationScores>
 where
     Target: Clone + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
-    for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+    for<'actual, 'predicted, 'weights> Scorer: Fn(
+        ArrayView1<'actual, Target>,
+        ArrayView1<'predicted, Prediction>,
+        ArrayView1<'weights, f64>,
+    ) -> Result<f64>,
 {
-    validate_folds(folds, dataset.n_samples())?;
+    validate_sample_weights(weights, dataset.n_samples())?;
+    score_folds_parallel(dataset.n_samples(), folds, |fold| {
+        score_fold_with_weights(estimator, dataset, weights, fold, &scorer)
+    })
+}
+
+fn score_folds(
+    n_samples: usize,
+    folds: &[Fold],
+    score_fold: impl Fn(&Fold) -> Result<f64>,
+) -> Result<CrossValidationScores> {
+    validate_folds(folds, n_samples)?;
+    let scores = folds
+        .iter()
+        .enumerate()
+        .map(|(fold_index, fold)| finite_score(score_fold(fold)?, fold_index))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(CrossValidationScores { scores })
+}
+
+#[cfg(feature = "parallel")]
+fn score_folds_parallel(
+    n_samples: usize,
+    folds: &[Fold],
+    score_fold: impl Fn(&Fold) -> Result<f64> + Sync,
+) -> Result<CrossValidationScores> {
+    validate_folds(folds, n_samples)?;
+    // Collecting before looking for errors keeps the first fold's error.
     let results: Vec<_> = folds
         .par_iter()
         .enumerate()
-        .map(|(fold_index, fold)| evaluate_fold(estimator, dataset, fold, fold_index, scorer))
+        .map(|(fold_index, fold)| finite_score(score_fold(fold)?, fold_index))
         .collect();
-    let fold_scores = results.into_iter().collect::<Result<Vec<_>>>()?;
-    Ok(CrossValidationScores {
-        scores: fold_scores,
-    })
+    let scores = results.into_iter().collect::<Result<Vec<_>>>()?;
+    Ok(CrossValidationScores { scores })
+}
+
+fn finite_score(score: f64, fold_index: usize) -> Result<f64> {
+    if !score.is_finite() {
+        return Err(MlError::NonFiniteCrossValidationScore { fold_index });
+    }
+    Ok(score)
 }
 
 pub(super) fn validate_folds(folds: &[Fold], n_samples: usize) -> Result<()> {
@@ -182,11 +252,10 @@ fn validate_fold(fold: &Fold, fold_index: usize, n_samples: usize) -> Result<()>
     Ok(())
 }
 
-fn evaluate_fold<Target, Estimator, Model, Prediction, Scorer>(
+fn score_fold<Target, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
     dataset: &Dataset<Target>,
     fold: &Fold,
-    fold_index: usize,
     scorer: &Scorer,
 ) -> Result<f64>
 where
@@ -200,11 +269,37 @@ where
     let testing = select(dataset, fold.test_indices())?;
     let model = estimator.fit(&training, ())?;
     let predictions = model.predict(testing.records())?;
-    let score = scorer(testing.targets(), predictions.view())?;
-    if !score.is_finite() {
-        return Err(MlError::NonFiniteCrossValidationScore { fold_index });
-    }
-    Ok(score)
+    scorer(testing.targets(), predictions.view())
+}
+
+fn score_fold_with_weights<Target, Estimator, Model, Prediction, Scorer>(
+    estimator: &Estimator,
+    dataset: &Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
+    fold: &Fold,
+    scorer: &Scorer,
+) -> Result<f64>
+where
+    Target: Clone,
+    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
+    for<'actual, 'predicted, 'weights> Scorer: Fn(
+        ArrayView1<'actual, Target>,
+        ArrayView1<'predicted, Prediction>,
+        ArrayView1<'weights, f64>,
+    ) -> Result<f64>,
+{
+    let training = select(dataset, fold.train_indices())?;
+    let training_weights = weights.select(Axis(0), fold.train_indices());
+    let testing = select(dataset, fold.test_indices())?;
+    let testing_weights = weights.select(Axis(0), fold.test_indices());
+    let model = estimator.fit_weighted(&training, (), training_weights.view())?;
+    let predictions = model.predict(testing.records())?;
+    scorer(
+        testing.targets(),
+        predictions.view(),
+        testing_weights.view(),
+    )
 }
 
 pub(super) fn select<Target: Clone>(

@@ -23,7 +23,8 @@ pub use crate::cluster::{
     DBSCAN, FittedDBSCAN, FittedGaussianMixture, FittedKMeans, GaussianMixture, KMeans, KMeansInit,
 };
 pub use crate::core::{
-    ClassWeight, Dataset, Fit, MlError, Predict, Result, Transform, sample_weights_by_class,
+    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, Result, Transform,
+    sample_weights_by_class,
 };
 #[cfg(feature = "serde")]
 pub use crate::core::{ENVELOPE_VERSION, ModelEnvelope};
@@ -69,12 +70,15 @@ pub use crate::metrics::{
 pub use crate::model_selection::{
     CrossValidationScores, CurveScores, Fold, GridSearchEntry, GridSearchResult, KFold,
     ParameterGrid, ParameterSet, ParameterValue, ScoreDirection, SplitOptions, StratifiedKFold,
-    cross_validate, grid_search, learning_curve, randomized_search, train_test_split,
+    cross_validate, cross_validate_with_weights, grid_search, grid_search_with_weights,
+    learning_curve, randomized_search, randomized_search_with_weights, train_test_split,
     validation_curve,
 };
 #[cfg(feature = "parallel")]
 pub use crate::model_selection::{
-    cross_validate_parallel, grid_search_parallel, randomized_search_parallel,
+    cross_validate_parallel, cross_validate_parallel_with_weights, grid_search_parallel,
+    grid_search_parallel_with_weights, randomized_search_parallel,
+    randomized_search_parallel_with_weights,
 };
 pub use crate::naive_bayes::{
     BernoulliNaiveBayes, FittedBernoulliNaiveBayes, FittedGaussianNaiveBayes,

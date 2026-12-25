@@ -1,3 +1,7 @@
+// ndarray views are lightweight descriptors; accepting them by value avoids
+// requiring callers to borrow temporary views.
+#![allow(clippy::needless_pass_by_value)]
+
 use std::cmp::Ordering;
 
 use ndarray::{Array1, ArrayView1, ArrayView2};
@@ -5,12 +9,12 @@ use ndarray::{Array1, ArrayView1, ArrayView2};
 use rayon::prelude::*;
 
 #[cfg(feature = "parallel")]
-use super::cross_validation::cross_validate_parallel_with_scorer;
+use super::cross_validation::{cross_validate_parallel, cross_validate_parallel_with_weights};
 use super::{
     CrossValidationScores, Fold, ParameterGrid, ParameterSet,
-    cross_validation::{cross_validate_with_scorer, validate_folds},
+    cross_validation::{cross_validate, cross_validate_with_weights, validate_folds},
 };
-use machlearn_core::core::{Dataset, Fit, Predict, Result};
+use machlearn_core::core::{Dataset, Fit, FitWeighted, MlError, Predict, Result};
 
 /// Whether larger or smaller cross-validation scores are preferred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,18 +137,53 @@ where
         Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
-    let parameter_sets = grid.combinations()?;
-    let mut evaluated = Vec::new();
-    evaluated
-        .try_reserve_exact(parameter_sets.len())
-        .map_err(|_| machlearn_core::core::MlError::ParameterGridTooLarge)?;
-    for (candidate_index, parameters) in parameter_sets.into_iter().enumerate() {
-        let estimator = estimator_factory(&parameters)?;
-        let fold_scores = cross_validate_with_scorer(&estimator, dataset, folds, &scorer)?;
-        evaluated.push((candidate_index, parameters, fold_scores));
-    }
+    evaluate_candidates(grid.combinations()?, direction, |parameters| {
+        cross_validate(&estimator_factory(parameters)?, dataset, folds, &scorer)
+    })
+}
 
-    rank_evaluated(evaluated, direction)
+/// Evaluates and ranks every assignment in a hyperparameter grid, with
+/// one sample weight per row of `dataset`.
+///
+/// This works like [`grid_search`], but fits and scores every fold with weights
+/// as [`super::cross_validate_with_weights`] does.
+///
+/// # Errors
+///
+/// Returns the same errors as [`grid_search`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite, or
+/// the weights do not have a positive, finite sum, in total or within the
+/// training rows of a fold.
+pub fn grid_search_with_weights<Target, Factory, Estimator, Model, Prediction, Scorer>(
+    grid: &ParameterGrid,
+    estimator_factory: Factory,
+    dataset: &Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
+    folds: &[Fold],
+    scorer: Scorer,
+    direction: ScoreDirection,
+) -> Result<GridSearchResult>
+where
+    Target: Clone,
+    Factory: Fn(&ParameterSet) -> Result<Estimator>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
+    for<'actual, 'predicted, 'weights> Scorer: Fn(
+        ArrayView1<'actual, Target>,
+        ArrayView1<'predicted, Prediction>,
+        ArrayView1<'weights, f64>,
+    ) -> Result<f64>,
+{
+    validate_folds(folds, dataset.n_samples())?;
+    evaluate_candidates(grid.combinations()?, direction, |parameters| {
+        cross_validate_with_weights(
+            &estimator_factory(parameters)?,
+            dataset,
+            weights,
+            folds,
+            &scorer,
+        )
+    })
 }
 
 /// Evaluates parameter assignments and their folds in parallel.
@@ -175,14 +214,85 @@ where
         Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
-    let parameter_sets = grid.combinations()?;
+    evaluate_candidates_parallel(grid.combinations()?, direction, |parameters| {
+        cross_validate_parallel(&estimator_factory(parameters)?, dataset, folds, &scorer)
+    })
+}
+
+/// Evaluates parameter assignments and their folds in parallel, with one
+/// sample weight per row of `dataset`.
+///
+/// This is the parallel counterpart to [`grid_search_with_weights`]. Ranked
+/// entries, fold scores, tie-breaking, and errors retain deterministic order.
+///
+/// # Errors
+///
+/// Returns the same errors as [`grid_search_with_weights`].
+#[cfg(feature = "parallel")]
+pub fn grid_search_parallel_with_weights<Target, Factory, Estimator, Model, Prediction, Scorer>(
+    grid: &ParameterGrid,
+    estimator_factory: Factory,
+    dataset: &Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
+    folds: &[Fold],
+    scorer: Scorer,
+    direction: ScoreDirection,
+) -> Result<GridSearchResult>
+where
+    Target: Clone + Sync,
+    Factory: Fn(&ParameterSet) -> Result<Estimator> + Sync,
+    Estimator: Sync,
+    Scorer: Sync,
+    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
+    for<'actual, 'predicted, 'weights> Scorer: Fn(
+        ArrayView1<'actual, Target>,
+        ArrayView1<'predicted, Prediction>,
+        ArrayView1<'weights, f64>,
+    ) -> Result<f64>,
+{
+    validate_folds(folds, dataset.n_samples())?;
+    evaluate_candidates_parallel(grid.combinations()?, direction, |parameters| {
+        cross_validate_parallel_with_weights(
+            &estimator_factory(parameters)?,
+            dataset,
+            weights,
+            folds,
+            &scorer,
+        )
+    })
+}
+
+/// Scores every parameter set with `evaluate`, then ranks them.
+pub(super) fn evaluate_candidates(
+    parameter_sets: Vec<ParameterSet>,
+    direction: ScoreDirection,
+    evaluate: impl Fn(&ParameterSet) -> Result<CrossValidationScores>,
+) -> Result<GridSearchResult> {
+    let mut evaluated = Vec::new();
+    evaluated
+        .try_reserve_exact(parameter_sets.len())
+        .map_err(|_| MlError::ParameterGridTooLarge)?;
+    for (candidate_index, parameters) in parameter_sets.into_iter().enumerate() {
+        let fold_scores = evaluate(&parameters)?;
+        evaluated.push((candidate_index, parameters, fold_scores));
+    }
+    rank_evaluated(evaluated, direction)
+}
+
+/// Scores every parameter set with `evaluate` in parallel, then ranks them.
+#[cfg(feature = "parallel")]
+pub(super) fn evaluate_candidates_parallel(
+    parameter_sets: Vec<ParameterSet>,
+    direction: ScoreDirection,
+    evaluate: impl Fn(&ParameterSet) -> Result<CrossValidationScores> + Sync,
+) -> Result<GridSearchResult> {
+    // Collecting before looking for errors keeps the first candidate's error.
     let results: Vec<_> = parameter_sets
         .into_par_iter()
         .enumerate()
         .map(|(candidate_index, parameters)| {
-            let estimator = estimator_factory(&parameters)?;
-            let fold_scores =
-                cross_validate_parallel_with_scorer(&estimator, dataset, folds, &scorer)?;
+            let fold_scores = evaluate(&parameters)?;
             Ok((candidate_index, parameters, fold_scores))
         })
         .collect();
@@ -190,9 +300,9 @@ where
     rank_evaluated(evaluated, direction)
 }
 
-pub(super) type EvaluatedCandidate = (usize, ParameterSet, CrossValidationScores);
+type EvaluatedCandidate = (usize, ParameterSet, CrossValidationScores);
 
-pub(super) fn rank_evaluated(
+fn rank_evaluated(
     mut evaluated: Vec<EvaluatedCandidate>,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult> {
@@ -203,7 +313,7 @@ pub(super) fn rank_evaluated(
     let mut entries = Vec::new();
     entries
         .try_reserve_exact(evaluated.len())
-        .map_err(|_| machlearn_core::core::MlError::ParameterGridTooLarge)?;
+        .map_err(|_| MlError::ParameterGridTooLarge)?;
     let mut previous_score = None;
     let mut rank = 0;
     for (position, (_candidate_index, parameters, fold_scores)) in evaluated.into_iter().enumerate()

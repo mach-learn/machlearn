@@ -9,7 +9,8 @@ use crate::linear_model::{
     convergence::ConvergenceReport,
 };
 use machlearn_core::core::{
-    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_features, weighted_rows,
+    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_features,
+    weighted_rows,
 };
 use machlearn_core::solver::solve_least_squares;
 
@@ -240,6 +241,20 @@ where
 
     fn fit(&self, dataset: &Dataset<Label>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl<Label> FitWeighted<&Dataset<Label>, ()> for LogisticRegression
+where
+    Label: Clone + Ord,
+{
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<Label>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 
