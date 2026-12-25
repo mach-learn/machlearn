@@ -51,6 +51,7 @@ root.
 | `gradient_boosting_classifier`   | Sequential residual-fitting trees minimizing log loss                                                        | `cargo run --example gradient_boosting_classifier`                   |
 | `multiclass_gradient_boosting_classifier` | One tree per class and round minimizing multiclass log loss                                                  | `cargo run --example multiclass_gradient_boosting_classifier`        |
 | `adaboost_classifier`            | Reweighting samples across boosted decision stumps (discrete SAMME)                                          | `cargo run --example adaboost_classifier`                            |
+| `sample_weights`                 | Weighting individual rows, balancing classes, and custom class weights                                       | `cargo run --example sample_weights`                                 |
 | `permutation_importance`         | Ranking features by shuffled-column score degradation, for any model                                         | `cargo run --example permutation_importance`                         |
 | `kmeans`                         | k-means++ initialization, cluster assignment, and inertia                                                    | `cargo run --example kmeans`                                         |
 | `dbscan`                         | Density-connected clustering with automatic noise detection                                                  | `cargo run --example dbscan`                                         |

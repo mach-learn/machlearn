@@ -22,7 +22,9 @@ pub use machlearn_unsupervised::neighbors;
 pub use crate::cluster::{
     DBSCAN, FittedDBSCAN, FittedGaussianMixture, FittedKMeans, GaussianMixture, KMeans, KMeansInit,
 };
-pub use crate::core::{Dataset, Fit, MlError, Predict, Result, Transform};
+pub use crate::core::{
+    ClassWeight, Dataset, Fit, MlError, Predict, Result, Transform, sample_weights_by_class,
+};
 #[cfg(feature = "serde")]
 pub use crate::core::{ENVELOPE_VERSION, ModelEnvelope};
 pub use crate::decomposition::{FittedPrincipalComponentAnalysis, PrincipalComponentAnalysis};

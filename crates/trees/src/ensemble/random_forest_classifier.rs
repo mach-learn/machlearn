@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::common::{
@@ -14,7 +14,8 @@ use crate::{
     },
 };
 use machlearn_core::core::{
-    Dataset, Fit, Predict, Result, validate_feature_count, validate_features,
+    ClassWeight, Dataset, Fit, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 100;
@@ -36,6 +37,8 @@ pub struct RandomForestClassifier {
     min_samples_leaf: usize,
     max_features: MaxFeatures,
     seed: u64,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for RandomForestClassifier {
@@ -47,6 +50,7 @@ impl Default for RandomForestClassifier {
             min_samples_leaf: 1,
             max_features: MaxFeatures::Sqrt,
             seed: DEFAULT_SEED,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -64,6 +68,7 @@ impl RandomForestClassifier {
             min_samples_leaf: 1,
             max_features: MaxFeatures::Sqrt,
             seed: DEFAULT_SEED,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -127,6 +132,23 @@ impl RandomForestClassifier {
         self
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured number of trees.
     #[must_use]
     pub const fn n_estimators(self) -> usize {
@@ -182,6 +204,42 @@ impl RandomForestClassifier {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Each tree draws a row for its bootstrap sample with probability
+    /// proportional to its weight. Rows with a weight of zero are ignored, as
+    /// if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedRandomForestClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedRandomForestClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_n_estimators(self.n_estimators)?;
         validate_min_samples_split(self.min_samples_split)?;
         validate_min_samples_leaf(self.min_samples_leaf)?;
@@ -189,6 +247,7 @@ impl RandomForestClassifier {
         validate_features(dataset.records())?;
 
         let classes = sorted_classes(dataset);
+        let weights = self.class_weight.apply(dataset.targets(), weights);
         let n_classes = classes.len();
         let n_samples = dataset.n_samples();
         let n_features = dataset.n_features();
@@ -199,14 +258,16 @@ impl RandomForestClassifier {
                 .map(|label| classes.binary_search(label).unwrap_or(0)),
         );
 
-        let weights = Array1::from_elem(n_samples, 1.0);
+        // Weights act through the bootstrap draws, so drawn rows count equally.
+        let draw_weights = Array1::from_elem(n_samples, 1.0);
         let criterion = GiniCriterion {
             encoded: &encoded,
             n_classes,
-            weights: weights.view(),
+            weights: draw_weights.view(),
         };
         let trees = ForestPlan {
             records: dataset.records(),
+            weights: &weights,
             limits: GrowthLimits {
                 max_depth: self.max_depth,
                 min_samples_split: self.min_samples_split,

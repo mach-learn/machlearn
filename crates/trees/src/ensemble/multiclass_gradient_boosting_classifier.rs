@@ -2,11 +2,12 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::{
-        common::validate_n_estimators, gradient_boosting_classifier::MINIMUM_LEAF_HESSIAN,
+        common::{validate_n_estimators, with_unit_mean},
+        gradient_boosting_classifier::MINIMUM_LEAF_HESSIAN,
         gradient_boosting_regressor::validate_learning_rate,
     },
     tree::{
@@ -15,7 +16,8 @@ use crate::{
     },
 };
 use machlearn_core::core::{
-    Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 100;
@@ -42,6 +44,8 @@ pub struct MulticlassGradientBoostingClassifier {
     max_depth: Option<usize>,
     min_samples_split: usize,
     min_samples_leaf: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for MulticlassGradientBoostingClassifier {
@@ -52,6 +56,7 @@ impl Default for MulticlassGradientBoostingClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -67,6 +72,7 @@ impl MulticlassGradientBoostingClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -127,6 +133,23 @@ impl MulticlassGradientBoostingClassifier {
         Ok(self)
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured number of boosting rounds.
     #[must_use]
     pub const fn n_estimators(self) -> usize {
@@ -176,6 +199,42 @@ impl MulticlassGradientBoostingClassifier {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Only relative weights matter. `min_samples_split` and
+    /// `min_samples_leaf` still count rows, not weight. Rows with a weight of
+    /// zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedMulticlassGradientBoostingClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedMulticlassGradientBoostingClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_n_estimators(self.n_estimators)?;
         validate_learning_rate(self.learning_rate)?;
         validate_min_samples_split(self.min_samples_split)?;
@@ -183,6 +242,10 @@ impl MulticlassGradientBoostingClassifier {
         validate_features(dataset.records())?;
 
         let classes = sorted_multiclass_targets(dataset)?;
+        let weights = self.class_weight.apply(dataset.targets(), weights);
+        // Leaf Hessians are compared with an absolute threshold, so keep their
+        // scale independent of the scale of the weights.
+        let weights = with_unit_mean(weights);
         let n_classes = classes.len();
         let n_samples = dataset.n_samples();
         let mut indicators = Array2::<f64>::zeros((n_samples, n_classes));
@@ -190,7 +253,7 @@ impl MulticlassGradientBoostingClassifier {
             indicators[[row, classes.binary_search(label).unwrap_or(0)]] = 1.0;
         }
 
-        let initial_scores = centered_log_priors(&indicators);
+        let initial_scores = centered_log_priors(&indicators, &weights);
         let limits = GrowthLimits {
             max_depth: self.max_depth,
             min_samples_split: self.min_samples_split,
@@ -215,6 +278,7 @@ impl MulticlassGradientBoostingClassifier {
                 let criterion = NewtonCriterion {
                     variance: VarianceCriterion {
                         targets: &residuals,
+                        weights: weights.view(),
                     },
                     hessians: &hessians,
                     scale: newton_scale,
@@ -291,8 +355,12 @@ impl Criterion for NewtonCriterion<'_> {
     }
 
     fn leaf(&self, rows: &[usize]) -> f64 {
-        let gradient: f64 = rows.iter().map(|&row| self.variance.targets[row]).sum();
-        let hessian: f64 = rows.iter().map(|&row| self.hessians[row]).sum();
+        let VarianceCriterion { targets, weights } = self.variance;
+        let gradient: f64 = rows.iter().map(|&row| weights[row] * targets[row]).sum();
+        let hessian: f64 = rows
+            .iter()
+            .map(|&row| weights[row] * self.hessians[row])
+            .sum();
         if hessian > MINIMUM_LEAF_HESSIAN {
             self.scale * gradient / hessian
         } else {
@@ -440,18 +508,17 @@ fn add_tree(
     }
 }
 
-/// Log class frequencies, shifted to sum to zero.
+/// Log weighted class frequencies, shifted to sum to zero.
 ///
 /// The shift leaves the softmax unchanged and picks one of the equivalent
 /// score vectors, the same one `scikit-learn` uses.
-fn centered_log_priors(indicators: &Array2<f64>) -> Array1<f64> {
-    #[allow(clippy::cast_precision_loss)]
-    let n_samples = indicators.nrows() as f64;
+fn centered_log_priors(indicators: &Array2<f64>, weights: &Array1<f64>) -> Array1<f64> {
+    let total_weight = weights.sum();
     let log_priors = Array1::from_iter(
         indicators
             .columns()
             .into_iter()
-            .map(|c| (c.sum() / n_samples).ln()),
+            .map(|c| (c.dot(weights) / total_weight).ln()),
     );
     #[allow(clippy::cast_precision_loss)]
     let mean = log_priors.sum() / log_priors.len() as f64;

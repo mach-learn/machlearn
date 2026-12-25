@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::{
@@ -14,7 +14,8 @@ use crate::{
     },
 };
 use machlearn_core::core::{
-    Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 50;
@@ -43,6 +44,8 @@ pub struct AdaBoostClassifier {
     max_depth: Option<usize>,
     min_samples_split: usize,
     min_samples_leaf: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for AdaBoostClassifier {
@@ -53,6 +56,7 @@ impl Default for AdaBoostClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -68,6 +72,7 @@ impl AdaBoostClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -129,6 +134,23 @@ impl AdaBoostClassifier {
         Ok(self)
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured maximum number of boosting rounds.
     #[must_use]
     pub const fn n_estimators(self) -> usize {
@@ -175,6 +197,43 @@ impl AdaBoostClassifier {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// The weights are the starting point that boosting then adjusts, and only
+    /// relative weights matter. `min_samples_split` and `min_samples_leaf`
+    /// still count rows, not weight. Rows with a weight of zero are ignored,
+    /// as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedAdaBoostClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedAdaBoostClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_n_estimators(self.n_estimators)?;
         validate_learning_rate(self.learning_rate)?;
         validate_min_samples_split(self.min_samples_split)?;
@@ -182,6 +241,7 @@ impl AdaBoostClassifier {
         validate_features(dataset.records())?;
 
         let classes = sorted_binary_classes(dataset)?;
+        let weights = self.class_weight.apply(dataset.targets(), weights);
         let n_samples = dataset.n_samples();
         let targets = dataset.targets();
 
@@ -190,8 +250,8 @@ impl AdaBoostClassifier {
             .with_min_samples_split(self.min_samples_split)?
             .with_min_samples_leaf(self.min_samples_leaf)?;
 
-        #[allow(clippy::cast_precision_loss)]
-        let mut sample_weight = Array1::from_elem(n_samples, 1.0 / n_samples as f64);
+        let total_weight = weights.sum();
+        let mut sample_weight = weights / total_weight;
         let mut estimators: Vec<(FittedDecisionTreeClassifier<Label>, f64)> =
             Vec::with_capacity(self.n_estimators);
 
@@ -200,7 +260,7 @@ impl AdaBoostClassifier {
                 *weight = weight.max(f64::EPSILON);
             }
 
-            let stump = stump_estimator.fit_weighted(dataset, sample_weight.view())?;
+            let stump = stump_estimator.fit_rows(dataset, sample_weight.clone())?;
             let predictions = stump.predict(dataset.records())?;
 
             let mut weighted_error = 0.0;

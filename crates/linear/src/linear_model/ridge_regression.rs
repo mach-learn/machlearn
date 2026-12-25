@@ -2,10 +2,13 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, ArrayView2, Axis};
+use ndarray::{Array1, ArrayView1, ArrayView2, Axis};
 
-use crate::linear_model::{LinearRegression, common::predict_linear};
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
+use crate::linear_model::{
+    LinearRegression,
+    common::{predict_linear, scale_rows},
+};
+use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result, weighted_rows};
 use machlearn_core::solver::solve_ridge;
 
 /// Configures L2-regularized linear regression.
@@ -69,11 +72,41 @@ impl RidgeRegression {
     /// Returns an error for invalid regularization, non-finite targets or
     /// derived values, or an OLS rank/sample failure when `alpha` is zero.
     pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedRidgeRegression> {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Weights scale the squared error but not the penalty, so doubling every
+    /// weight has the same effect as halving `alpha`. Rows with a weight of
+    /// zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedRidgeRegression> {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: Array1<f64>,
+    ) -> Result<FittedRidgeRegression> {
         validate_alpha(self.alpha)?;
         if is_zero(self.alpha) {
             let ordinary = LinearRegression::new()
                 .with_intercept(self.fit_intercept)
-                .fit(dataset)?;
+                .fit_rows(dataset, weights)?;
             return Ok(FittedRidgeRegression {
                 coefficients: ordinary.coefficients().clone(),
                 intercept: ordinary.intercept(),
@@ -82,9 +115,10 @@ impl RidgeRegression {
         }
 
         if self.fit_intercept {
-            let (centered_records, centered_targets, feature_means, target_mean) = center(dataset)?;
-            let coefficients =
-                solve_ridge(centered_records.view(), centered_targets.view(), self.alpha)?;
+            let (centered_records, centered_targets, feature_means, target_mean) =
+                center(dataset, &weights)?;
+            let (records, targets) = scale_rows(centered_records, centered_targets, &weights);
+            let coefficients = solve_ridge(records.view(), targets.view(), self.alpha)?;
             let intercept = target_mean - feature_means.dot(&coefficients);
             if !intercept.is_finite() {
                 return Err(MlError::NonFiniteSolverOutput {
@@ -97,7 +131,12 @@ impl RidgeRegression {
                 alpha: self.alpha,
             })
         } else {
-            let coefficients = solve_ridge(dataset.records(), dataset.targets(), self.alpha)?;
+            let (records, targets) = scale_rows(
+                dataset.records().to_owned(),
+                dataset.targets().to_owned(),
+                &weights,
+            );
+            let coefficients = solve_ridge(records.view(), targets.view(), self.alpha)?;
             Ok(FittedRidgeRegression {
                 coefficients,
                 intercept: 0.0,
@@ -182,24 +221,25 @@ fn is_zero(value: f64) -> bool {
 
 pub(super) type CenteredData = (ndarray::Array2<f64>, Array1<f64>, Array1<f64>, f64);
 
-pub(super) fn center(dataset: &Dataset<f64>) -> Result<CenteredData> {
+pub(super) fn center(dataset: &Dataset<f64>, weights: &Array1<f64>) -> Result<CenteredData> {
     for (index, &target) in dataset.targets().iter().enumerate() {
         if !target.is_finite() {
             return Err(MlError::NonFiniteActualTarget { index });
         }
     }
-    #[allow(clippy::cast_precision_loss)]
-    let sample_count = dataset.n_samples() as f64;
+    let total_weight = weights.sum();
     let feature_means = Array1::from_iter(dataset.records().axis_iter(Axis(1)).map(|feature| {
         feature
             .iter()
-            .map(|value| value / sample_count)
+            .zip(weights)
+            .map(|(value, weight)| value * weight / total_weight)
             .sum::<f64>()
     }));
     let target_mean = dataset
         .targets()
         .iter()
-        .map(|target| target / sample_count)
+        .zip(weights)
+        .map(|(target, weight)| target * weight / total_weight)
         .sum();
     let mut centered_records = dataset.records().to_owned();
     for mut row in centered_records.rows_mut() {

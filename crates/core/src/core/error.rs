@@ -438,6 +438,28 @@ pub enum MlError {
     /// evaluate.
     #[error("at least one point (training size or parameter value) is required")]
     EmptyCurvePoints,
+
+    /// The number of sample weights differs from the number of training rows.
+    #[error("expected {expected} sample weights, but received {actual}")]
+    MismatchedSampleWeightCount {
+        /// Number of training rows.
+        expected: usize,
+        /// Number of weights supplied.
+        actual: usize,
+    },
+
+    /// A sample weight is negative, NaN, or infinite.
+    #[error("sample weight at index {index} must be finite and non-negative; received {value}")]
+    InvalidSampleWeight {
+        /// Index of the invalid weight.
+        index: usize,
+        /// The invalid weight.
+        value: f64,
+    },
+
+    /// Sample weights sum to zero or overflow.
+    #[error("sample weights must have a positive, finite sum; received {0}")]
+    InvalidTotalSampleWeight(f64),
 }
 
 /// Result type returned by `MachLearn` operations.

@@ -1,3 +1,8 @@
+# An empty workspace table stops Cargo from searching parent directories, so
+# an unpacked source distribution also builds from inside another workspace,
+# such as a checkout of this repository.
+[workspace]
+
 [package]
 name = "machlearn-python"
 version = "0.1.0"
