@@ -15,8 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("wrote model to {}", path.display());
 
     // --- Serving side: load the file back and predict, without retraining. ---
-    let restored: FittedLinearRegression =
-        ModelEnvelope::load_bincode_file(&path)?.into_model()?;
+    let restored: FittedLinearRegression = ModelEnvelope::load_bincode_file(&path)?.into_model()?;
     let predictions = restored.predict(array![[4.0], [5.0]].view())?;
     println!("predictions: {predictions:?}");
 
