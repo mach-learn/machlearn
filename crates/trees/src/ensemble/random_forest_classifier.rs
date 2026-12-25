@@ -3,16 +3,14 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use ndarray::{Array1, Array2, ArrayView2};
-use rand::{RngExt, SeedableRng, seq::index};
-use rand_chacha::ChaCha8Rng;
 
 use crate::{
     ensemble::common::{
-        MaxFeatures, max_features_count, validate_max_features, validate_n_estimators,
+        ForestPlan, MaxFeatures, max_features_count, validate_max_features, validate_n_estimators,
     },
     tree::{
-        GiniCriterion, GrowthLimits, Node, build_tree, feature_importances,
-        validate_min_samples_leaf, validate_min_samples_split,
+        GiniCriterion, GrowthLimits, Node, feature_importances, validate_min_samples_leaf,
+        validate_min_samples_split,
     },
 };
 use machlearn_core::core::{
@@ -169,6 +167,9 @@ impl RandomForestClassifier {
     ///
     /// Labels may be any cloneable ordered type.
     ///
+    /// With the `parallel` feature, trees are trained concurrently on Rayon's
+    /// current thread pool. The fitted model is the same either way.
+    ///
     /// # Errors
     ///
     /// Returns an error for an invalid estimator count, minimum split or leaf
@@ -204,31 +205,18 @@ impl RandomForestClassifier {
             n_classes,
             weights: weights.view(),
         };
-        let limits = GrowthLimits {
-            max_depth: self.max_depth,
-            min_samples_split: self.min_samples_split,
-            min_samples_leaf: self.min_samples_leaf,
-        };
-        let feature_count = max_features_count(self.max_features, n_features);
-
-        let mut rng = ChaCha8Rng::seed_from_u64(self.seed);
-        let mut trees = Vec::with_capacity(self.n_estimators);
-        for _tree_index in 0..self.n_estimators {
-            let bootstrap_rows: Vec<usize> = (0..n_samples)
-                .map(|_| rng.random_range(0..n_samples))
-                .collect();
-            let mut feature_sampler = |available: usize| {
-                index::sample(&mut rng, available, feature_count.min(available)).into_vec()
-            };
-            trees.push(build_tree(
-                dataset.records(),
-                bootstrap_rows,
-                0,
-                &limits,
-                &criterion,
-                &mut feature_sampler,
-            ));
+        let trees = ForestPlan {
+            records: dataset.records(),
+            limits: GrowthLimits {
+                max_depth: self.max_depth,
+                min_samples_split: self.min_samples_split,
+                min_samples_leaf: self.min_samples_leaf,
+            },
+            feature_count: max_features_count(self.max_features, n_features),
+            seed: self.seed,
+            criterion,
         }
+        .grow(self.n_estimators);
 
         Ok(FittedRandomForestClassifier {
             trees,
