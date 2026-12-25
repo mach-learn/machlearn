@@ -45,7 +45,7 @@ fn folds_to_py(py: Python<'_>, folds: Vec<machlearn::Fold>) -> Vec<FoldIndices<'
 /// Ordered K-fold cross-validation index splitting.
 #[pyclass(name = "KFold")]
 pub struct PyKFold {
-    config: machlearn::KFold,
+    pub(crate) config: machlearn::KFold,
 }
 
 #[pymethods]
@@ -73,7 +73,7 @@ impl PyKFold {
 /// fold's class proportions.
 #[pyclass(name = "StratifiedKFold")]
 pub struct PyStratifiedKFold {
-    config: machlearn::StratifiedKFold,
+    pub(crate) config: machlearn::StratifiedKFold,
 }
 
 #[pymethods]

@@ -311,3 +311,87 @@ impl PyOneHotEncoder {
         Ok(fitted.classes().to_vec())
     }
 }
+
+/// Feature-wise scaling to a fixed output range.
+#[pyclass(name = "MinMaxScaler")]
+pub struct PyMinMaxScaler {
+    config: machlearn::MinMaxScaler,
+    fitted: Option<machlearn::FittedMinMaxScaler>,
+}
+
+impl PyMinMaxScaler {
+    fn fitted(&self, action: &str) -> PyResult<&machlearn::FittedMinMaxScaler> {
+        self.fitted
+            .as_ref()
+            .ok_or_else(|| PyRuntimeError::new_err(format!("call fit() before {action}")))
+    }
+}
+
+#[pymethods]
+impl PyMinMaxScaler {
+    #[new]
+    #[pyo3(signature = (feature_range=(0.0, 1.0)))]
+    fn new(feature_range: (f64, f64)) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::MinMaxScaler::new(feature_range.0, feature_range.1)
+                .map_err(to_py_err)?,
+            fitted: None,
+        })
+    }
+
+    /// Learns the minimum and maximum of every feature in `records`.
+    fn fit(&mut self, records: PyReadonlyArray2<'_, f64>) -> PyResult<()> {
+        self.fitted = Some(self.config.fit(records.as_array()).map_err(to_py_err)?);
+        Ok(())
+    }
+
+    /// Applies the learned scaling to `records`.
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let transformed = self
+            .fitted("transform()")?
+            .transform(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(transformed.into_pyarray(py))
+    }
+
+    /// Fits to `records`, then immediately transforms them.
+    fn fit_transform<'py>(
+        &mut self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        self.fit(records.clone())?;
+        self.transform(py, records)
+    }
+
+    /// Maps scaled `records` back to the original feature values.
+    fn inverse_transform<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let restored = self
+            .fitted("inverse_transform()")?
+            .inverse_transform(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(restored.into_pyarray(py))
+    }
+
+    /// Returns the smallest value of every feature seen during fitting.
+    #[getter]
+    fn data_min<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted("reading data_min")?;
+        Ok(fitted.data_min().clone().into_pyarray(py))
+    }
+
+    /// Returns the largest value of every feature seen during fitting.
+    #[getter]
+    fn data_max<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted("reading data_max")?;
+        Ok(fitted.data_max().clone().into_pyarray(py))
+    }
+}

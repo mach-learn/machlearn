@@ -1,0 +1,395 @@
+"""Tests for the bindings that call back into Python estimators and scorers.
+
+Each Rust function is compared with the same work written out in Python, using
+the other bindings, so a mistake in how arguments are passed shows up as a
+different number.
+"""
+
+import numpy as np
+import pytest
+
+import mach_learn as ml
+
+RNG = np.random.default_rng(0)
+RECORDS = RNG.normal(size=(60, 3))
+VALUES = RECORDS @ np.array([2.0, -1.0, 0.0]) + RNG.normal(scale=0.3, size=60)
+LABELS = (RECORDS[:, 0] + 0.5 * RECORDS[:, 1] > 0).astype(np.int64)
+WEIGHTS = RNG.integers(1, 5, size=60).astype(float)
+CV = ml.KFold(4, shuffle=True, seed=3)
+
+
+def manual_scores(make_model, records, targets, folds, scorer, weights=None):
+    scores = []
+    for train, test in folds:
+        model = make_model()
+        fit_weight = {} if weights is None else {"sample_weight": weights[train]}
+        score_weight = {} if weights is None else {"sample_weight": weights[test]}
+        if targets.dtype == np.int64:
+            model.fit(records[train], targets[train], **fit_weight)
+        else:
+            model.fit(ml.Dataset(records[train], targets[train]), **fit_weight)
+        scores.append(
+            scorer(targets[test], model.predict(records[test]), **score_weight)
+        )
+    return np.array(scores)
+
+
+@pytest.mark.parametrize("weights", [None, WEIGHTS])
+def test_cross_validate_matches_a_manual_loop(weights):
+    scores = ml.cross_validate(
+        ml.LinearRegression, RECORDS, VALUES, CV, ml.r2_score, sample_weight=weights
+    )
+    expected = manual_scores(
+        ml.LinearRegression, RECORDS, VALUES, CV.split(60), ml.r2_score, weights
+    )
+    np.testing.assert_allclose(scores, expected)
+
+    stratified = ml.StratifiedKFold(3)
+    scores = ml.cross_validate(
+        ml.LogisticRegression,
+        RECORDS,
+        LABELS,
+        stratified,
+        ml.accuracy_score,
+        sample_weight=weights,
+    )
+    expected = manual_scores(
+        ml.LogisticRegression,
+        RECORDS,
+        LABELS,
+        stratified.split(LABELS.tolist()),
+        ml.accuracy_score,
+        weights,
+    )
+    np.testing.assert_allclose(scores, expected)
+
+
+def test_cross_validate_works_with_any_python_estimator():
+    class MeanRegressor:
+        def fit(self, dataset):
+            self.mean = dataset.targets.mean()
+
+        def predict(self, records):
+            return np.full(len(records), self.mean)
+
+    scores = ml.cross_validate(
+        MeanRegressor, RECORDS, VALUES, CV, lambda actual, predicted: predicted[0]
+    )
+    expected = [VALUES[train].mean() for train, _ in CV.split(60)]
+    np.testing.assert_allclose(scores, expected)
+
+
+def test_python_errors_pass_through_unchanged():
+    class CustomError(Exception):
+        pass
+
+    def fail(*args, **kwargs):
+        raise CustomError("from Python")
+
+    class FailsToPredict(ml_estimator_base()):
+        predict = fail
+
+    arguments = (RECORDS, VALUES, CV)
+    with pytest.raises(CustomError, match="from Python"):
+        ml.cross_validate(fail, *arguments, ml.r2_score)
+    with pytest.raises(CustomError, match="from Python"):
+        ml.cross_validate(FailsToPredict, *arguments, ml.r2_score)
+    with pytest.raises(CustomError, match="from Python"):
+        ml.cross_validate(ml.LinearRegression, *arguments, fail)
+    with pytest.raises(CustomError, match="from Python"):
+        ml.grid_search(
+            fail, {"alpha": [1.0]}, *arguments, ml.r2_score, maximize=True
+        )
+    with pytest.raises(TypeError, match="sample_weight"):
+        ml.cross_validate(
+            lambda: ml.KNeighborsRegressor(3),
+            *arguments,
+            ml.r2_score,
+            sample_weight=WEIGHTS,
+        )
+
+
+def ml_estimator_base():
+    class Base:
+        def fit(self, *args, **kwargs):
+            pass
+
+    return Base
+
+
+def test_invalid_arguments():
+    with pytest.raises(ValueError, match="StratifiedKFold"):
+        ml.cross_validate(
+            ml.LinearRegression, RECORDS, VALUES, ml.StratifiedKFold(3), ml.r2_score
+        )
+    with pytest.raises(TypeError, match="int64"):
+        ml.cross_validate(
+            ml.LogisticRegression,
+            RECORDS,
+            LABELS.astype(np.int32),
+            CV,
+            ml.accuracy_score,
+        )
+    # A classifier that returns floats for integer targets.
+    with pytest.raises(TypeError, match="same type"):
+        base = ml_estimator_base()
+        base.predict = lambda self, records: np.zeros(len(records))
+        ml.cross_validate(base, RECORDS, LABELS, CV, ml.accuracy_score)
+    # Not a finite score.
+    with pytest.raises(ValueError):
+        ml.cross_validate(
+            ml.LinearRegression, RECORDS, VALUES, CV, lambda *_: float("nan")
+        )
+    with pytest.raises(TypeError, match="maximize"):
+        ml.grid_search(
+            ml.RidgeRegression, {"alpha": [1.0]}, RECORDS, VALUES, CV, ml.r2_score
+        )
+    with pytest.raises(TypeError, match="not a string"):
+        ml.grid_search(
+            ml.RidgeRegression,
+            {"alpha": "1.0"},
+            RECORDS,
+            VALUES,
+            CV,
+            ml.r2_score,
+            maximize=True,
+        )
+
+
+@pytest.mark.parametrize("weights", [None, WEIGHTS])
+def test_grid_search_ranks_by_cross_validated_score(weights):
+    alphas = [0.01, 1.0, 100.0]
+    result = ml.grid_search(
+        ml.RidgeRegression,
+        {"alpha": alphas, "fit_intercept": [True, False]},
+        RECORDS,
+        VALUES,
+        CV,
+        ml.mean_squared_error,
+        maximize=False,
+        sample_weight=weights,
+    )
+    assert len(result) == 6
+    assert [entry.rank for entry in result.entries] == [1, 2, 3, 4, 5, 6]
+    means = [entry.mean_score for entry in result.entries]
+    assert means == sorted(means)
+    assert result.best.params == result.entries[0].params
+    for entry in result.entries:
+        expected = manual_scores(
+            lambda: ml.RidgeRegression(**entry.params),
+            RECORDS,
+            VALUES,
+            CV.split(60),
+            ml.mean_squared_error,
+            weights,
+        )
+        np.testing.assert_allclose(entry.scores, expected)
+        np.testing.assert_allclose(entry.mean_score, expected.mean())
+
+    reversed_ranking = ml.grid_search(
+        ml.RidgeRegression,
+        {"alpha": alphas},
+        RECORDS,
+        VALUES,
+        CV,
+        ml.mean_squared_error,
+        maximize=True,
+    )
+    assert reversed_ranking.best.params == {"alpha": 100.0}
+
+
+def test_grid_search_keeps_python_values_as_they_are():
+    seen = []
+
+    def make_tree(max_depth, marker):
+        seen.append((max_depth, marker))
+        return ml.DecisionTreeClassifier(max_depth=max_depth)
+
+    marker = object()
+    result = ml.grid_search(
+        make_tree,
+        {"max_depth": np.array([None, 1], dtype=object), "marker": [marker]},
+        RECORDS,
+        LABELS,
+        CV,
+        ml.accuracy_score,
+        maximize=True,
+    )
+    assert {depth for depth, _ in seen} == {None, 1}
+    assert all(value is marker for _, value in seen)
+    assert result.best.params["marker"] is marker
+
+
+def test_randomized_search_samples_the_grid():
+    def run(seed):
+        return ml.randomized_search(
+            ml.RidgeRegression,
+            {"alpha": np.logspace(-3, 3, 20)},
+            RECORDS,
+            VALUES,
+            CV,
+            ml.r2_score,
+            n_iter=5,
+            maximize=True,
+            seed=seed,
+        )
+
+    def alphas(result):
+        return [entry.params["alpha"] for entry in result.entries]
+
+    result = run(1)
+    assert len(result) == len(set(alphas(result))) == 5
+    assert alphas(result) == alphas(run(1))
+    assert set(alphas(result)) != set(alphas(run(2)))
+
+
+def test_learning_curve():
+    sizes = [10, 30, 45]
+    train_scores, test_scores = ml.learning_curve(
+        ml.LinearRegression, sizes, RECORDS, VALUES, CV, ml.r2_score
+    )
+    assert train_scores.shape == test_scores.shape == (3, 4)
+    for column, (train, test) in enumerate(CV.split(60)):
+        for row, size in enumerate(sizes):
+            subset = train[:size]
+            model = ml.LinearRegression()
+            model.fit(ml.Dataset(RECORDS[subset], VALUES[subset]))
+            np.testing.assert_allclose(
+                [train_scores[row, column], test_scores[row, column]],
+                [
+                    ml.r2_score(VALUES[subset], model.predict(RECORDS[subset])),
+                    ml.r2_score(VALUES[test], model.predict(RECORDS[test])),
+                ],
+            )
+
+
+def test_validation_curve():
+    depths = [1, 3, None]
+    train_scores, test_scores = ml.validation_curve(
+        ml.DecisionTreeClassifier,
+        "max_depth",
+        depths,
+        RECORDS,
+        LABELS,
+        CV,
+        ml.accuracy_score,
+    )
+    assert train_scores.shape == (3, 4)
+    np.testing.assert_allclose(train_scores[2], 1.0)
+    for row, depth in enumerate(depths):
+        expected = manual_scores(
+            lambda: ml.DecisionTreeClassifier(max_depth=depth),
+            RECORDS,
+            LABELS,
+            CV.split(60),
+            ml.accuracy_score,
+        )
+        np.testing.assert_allclose(test_scores[row], expected)
+
+
+@pytest.mark.parametrize(
+    "scorer, maximize", [(ml.r2_score, True), (ml.mean_squared_error, False)]
+)
+def test_permutation_importance(scorer, maximize):
+    model = ml.LinearRegression()
+    model.fit(ml.Dataset(RECORDS, VALUES))
+    result = ml.permutation_importance(
+        model, RECORDS, VALUES, scorer, maximize=maximize, n_repeats=8
+    )
+    assert result.importances.shape == (3, 8)
+    np.testing.assert_allclose(result.importances_mean, result.importances.mean(axis=1))
+    np.testing.assert_allclose(result.importances_std, result.importances.std(axis=1))
+    first, second, unused = result.importances_mean
+    assert first > second > abs(unused)
+
+
+def test_pipeline_matches_its_steps_done_by_hand():
+    scaler = ml.StandardScaler()
+    features = ml.PolynomialFeatures(2)
+    expected = features.fit_transform(scaler.fit_transform(RECORDS))
+    model = ml.RidgeRegression(1.0)
+    model.fit(ml.Dataset(expected, VALUES))
+
+    def make(estimator=None):
+        return ml.Pipeline([ml.StandardScaler(), ml.PolynomialFeatures(2)], estimator)
+
+    transformer = make()
+    np.testing.assert_allclose(transformer.fit_transform(RECORDS), expected)
+    np.testing.assert_allclose(transformer.transform(RECORDS), expected)
+
+    for arguments in [(ml.Dataset(RECORDS, VALUES),), (RECORDS, VALUES)]:
+        pipeline = make(ml.RidgeRegression(1.0))
+        pipeline.fit(*arguments)
+        np.testing.assert_allclose(pipeline.predict(RECORDS), model.predict(expected))
+        np.testing.assert_allclose(pipeline.transform(RECORDS), expected)
+    assert len(pipeline.steps) == 2
+    assert isinstance(pipeline.estimator, ml.RidgeRegression)
+
+
+def test_pipeline_fills_missing_values_and_nests():
+    records = RECORDS.copy()
+    records[::7, 1] = np.nan
+    inner = ml.Pipeline([ml.SimpleImputer.median(), ml.MinMaxScaler()])
+    pipeline = ml.Pipeline([inner], ml.LogisticRegression())
+    pipeline.fit(records, LABELS)
+    probabilities = pipeline.predict_proba(records)
+    assert probabilities.shape == (60, 2)
+    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+    assert ml.accuracy_score(LABELS, pipeline.predict(records)) > 0.7
+
+
+def test_pipeline_ignores_zero_weight_rows():
+    weights = WEIGHTS.copy()
+    weights[::3] = 0.0
+    kept = weights > 0
+    weighted = ml.Pipeline([ml.StandardScaler()], ml.LogisticRegression())
+    weighted.fit(RECORDS, LABELS, sample_weight=weights)
+    dropped = ml.Pipeline([ml.StandardScaler()], ml.LogisticRegression())
+    dropped.fit(RECORDS[kept], LABELS[kept], sample_weight=weights[kept])
+    np.testing.assert_allclose(
+        weighted.predict_proba(RECORDS), dropped.predict_proba(RECORDS)
+    )
+
+
+def test_pipeline_learns_only_from_training_rows_when_cross_validated():
+    def make(alpha=1.0):
+        return ml.Pipeline([ml.StandardScaler()], ml.RidgeRegression(alpha))
+
+    scores = ml.cross_validate(make, RECORDS, VALUES, CV, ml.r2_score)
+    expected = []
+    for train, test in CV.split(60):
+        scaler, model = ml.StandardScaler(), ml.RidgeRegression(1.0)
+        model.fit(ml.Dataset(scaler.fit_transform(RECORDS[train]), VALUES[train]))
+        predictions = model.predict(scaler.transform(RECORDS[test]))
+        expected.append(ml.r2_score(VALUES[test], predictions))
+    np.testing.assert_allclose(scores, expected)
+
+    result = ml.grid_search(
+        make, {"alpha": [0.1, 1e4]}, RECORDS, VALUES, CV, ml.r2_score, maximize=True
+    )
+    assert result.best.params == {"alpha": 0.1}
+
+
+def test_pipeline_rejects_misuse():
+    with pytest.raises(TypeError, match="fit_transform"):
+        ml.Pipeline([ml.LinearRegression()])
+    with pytest.raises(TypeError, match="predict"):
+        ml.Pipeline([], ml.StandardScaler())
+    with pytest.raises(ValueError, match="needs targets"):
+        ml.Pipeline([], ml.LinearRegression()).fit(RECORDS)
+    with pytest.raises(ValueError, match="which has its own"):
+        ml.Pipeline([], ml.LinearRegression()).fit(
+            ml.Dataset(RECORDS, VALUES), VALUES
+        )
+    with pytest.raises(ValueError, match="59 targets"):
+        ml.Pipeline([], ml.LogisticRegression()).fit(RECORDS, LABELS[1:])
+    with pytest.raises(ValueError):
+        ml.Pipeline([], ml.LogisticRegression()).fit(
+            RECORDS, LABELS, sample_weight=np.zeros(60)
+        )
+    with pytest.raises(TypeError, match="with an estimator"):
+        ml.Pipeline([ml.StandardScaler()]).predict(RECORDS)
+    with pytest.raises(TypeError, match="without an estimator"):
+        ml.Pipeline([], ml.LinearRegression()).fit_transform(RECORDS)
+    with pytest.raises(RuntimeError):
+        ml.Pipeline([ml.StandardScaler()]).transform(RECORDS)

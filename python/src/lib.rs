@@ -1,13 +1,17 @@
 mod boosting;
+mod callback;
 mod cluster;
 mod dataset;
 mod decomposition;
 mod error;
+mod evaluation;
+mod feature_selection;
 mod linear;
 mod metrics;
 mod model_selection;
 mod naive_bayes;
 mod neighbors;
+mod pipeline;
 mod preprocessing;
 mod trees;
 mod weights;
@@ -19,6 +23,7 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<dataset::PyDataset>()?;
     m.add_class::<linear::PyLinearRegression>()?;
     m.add_class::<linear::PyLogisticRegression>()?;
+    m.add_class::<linear::PyMulticlassLogisticRegression>()?;
     m.add_class::<linear::PyRidgeRegression>()?;
     m.add_class::<linear::PyLassoRegression>()?;
     m.add_class::<linear::PyElasticNetRegression>()?;
@@ -28,10 +33,14 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<cluster::PyGaussianMixture>()?;
     m.add_class::<decomposition::PyPca>()?;
     m.add_class::<preprocessing::PyStandardScaler>()?;
+    m.add_class::<preprocessing::PyMinMaxScaler>()?;
     m.add_class::<preprocessing::PySimpleImputer>()?;
     m.add_class::<preprocessing::PyPolynomialFeatures>()?;
     m.add_class::<preprocessing::PyLabelEncoder>()?;
     m.add_class::<preprocessing::PyOneHotEncoder>()?;
+    m.add_class::<feature_selection::PyVarianceThreshold>()?;
+    m.add_class::<feature_selection::PySelectKBest>()?;
+    m.add_class::<pipeline::PyPipeline>()?;
     m.add_class::<trees::PyDecisionTreeRegressor>()?;
     m.add_class::<trees::PyDecisionTreeClassifier>()?;
     m.add_class::<trees::PyRandomForestRegressor>()?;
@@ -56,5 +65,23 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(metrics::f1_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::roc_auc_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::confusion_matrix, m)?)?;
+    m.add_class::<metrics::PyClassificationReport>()?;
+    m.add_class::<evaluation::PyGridSearchEntry>()?;
+    m.add_class::<evaluation::PyGridSearchResult>()?;
+    m.add_class::<evaluation::PyPermutationImportance>()?;
+    m.add_function(wrap_pyfunction!(feature_selection::f_classif, m)?)?;
+    m.add_function(wrap_pyfunction!(feature_selection::f_regression, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::cross_validate, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::grid_search, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::randomized_search, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::learning_curve, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::validation_curve, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluation::permutation_importance, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::root_mean_squared_error, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::mean_absolute_error, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::binary_log_loss, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::multiclass_log_loss, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::roc_auc_score_ovr, m)?)?;
+    m.add_function(wrap_pyfunction!(metrics::classification_report, m)?)?;
     Ok(())
 }
