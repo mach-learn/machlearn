@@ -2,9 +2,9 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{ArrayView1, ArrayView2};
+use ndarray::{Array1, ArrayView1, ArrayView2};
 
-use machlearn_core::core::{MlError, Result};
+use machlearn_core::core::{MlError, Result, validate_sample_weights};
 
 /// Returns binary cross-entropy for positive-class probabilities.
 ///
@@ -25,19 +25,47 @@ pub fn binary_log_loss<Label>(
 where
     Label: Clone + Ord,
 {
-    validate_binary_inputs(actual, positive_probabilities, positive_label)?;
-    #[allow(clippy::cast_precision_loss)]
-    let count = actual.len() as f64;
+    binary_log_loss_with_weights(
+        actual,
+        positive_probabilities,
+        positive_label,
+        Array1::ones(actual.len()).view(),
+    )
+}
+
+/// Returns the weighted mean binary cross-entropy for positive-class
+/// probabilities.
+///
+/// Rows with a weight of zero are ignored, as if they were absent, but must
+/// still hold valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`binary_log_loss`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn binary_log_loss_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    positive_probabilities: ArrayView1<'_, f64>,
+    positive_label: &Label,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64>
+where
+    Label: Clone + Ord,
+{
+    validate_binary_inputs(actual, positive_probabilities, weights, positive_label)?;
+    let total_weight: f64 = weights.iter().sum();
     let upper = 1.0 - f64::EPSILON;
     let loss = actual
         .iter()
         .zip(positive_probabilities)
-        .map(|(label, &probability)| {
+        .zip(weights)
+        .map(|((label, &probability), &weight)| {
             let probability = probability.clamp(f64::EPSILON, upper);
             if label == positive_label {
-                -probability.ln() / count
+                -probability.ln() * weight / total_weight
             } else {
-                -(1.0 - probability).ln() / count
+                -(1.0 - probability).ln() * weight / total_weight
             }
         })
         .sum();
@@ -65,6 +93,33 @@ pub fn multiclass_log_loss<Label>(
 where
     Label: Ord,
 {
+    multiclass_log_loss_with_weights(
+        actual,
+        probabilities,
+        classes,
+        Array1::ones(actual.len()).view(),
+    )
+}
+
+/// Returns the weighted mean cross-entropy loss for multiclass probabilities.
+///
+/// Rows with a weight of zero are ignored, as if they were absent, but must
+/// still hold valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`multiclass_log_loss`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn multiclass_log_loss_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    probabilities: ArrayView2<'_, f64>,
+    classes: &[Label],
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64>
+where
+    Label: Ord,
+{
     if actual.is_empty() {
         return Err(MlError::EmptyMetricInput);
     }
@@ -80,9 +135,9 @@ where
             actual: probabilities.ncols(),
         });
     }
+    validate_sample_weights(weights, actual.len())?;
 
-    #[allow(clippy::cast_precision_loss)]
-    let count = actual.len() as f64;
+    let total_weight: f64 = weights.iter().sum();
     let upper = 1.0 - f64::EPSILON;
     let mut loss = 0.0;
     for (row, label) in actual.iter().enumerate() {
@@ -99,7 +154,7 @@ where
                 value: probability,
             });
         }
-        loss += -probability.clamp(f64::EPSILON, upper).ln() / count;
+        loss += -probability.clamp(f64::EPSILON, upper).ln() * weights[row] / total_weight;
     }
     finite_result("multiclass_log_loss", loss)
 }
@@ -123,9 +178,38 @@ pub fn roc_auc_score<Label>(
 where
     Label: Clone + Ord,
 {
-    validate_binary_inputs(actual, positive_probabilities, positive_label)?;
+    roc_auc_score_with_weights(
+        actual,
+        positive_probabilities,
+        positive_label,
+        Array1::ones(actual.len()).view(),
+    )
+}
+
+/// Returns the area under the binary receiver-operating-characteristic curve,
+/// with every positive and negative pair weighted by the product of its two
+/// weights.
+///
+/// Rows with a weight of zero are ignored, as if they were absent, but must
+/// still hold valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`roc_auc_score`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn roc_auc_score_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    positive_probabilities: ArrayView1<'_, f64>,
+    positive_label: &Label,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64>
+where
+    Label: Clone + Ord,
+{
+    validate_binary_inputs(actual, positive_probabilities, weights, positive_label)?;
     let is_positive: Vec<bool> = actual.iter().map(|label| label == positive_label).collect();
-    let auc = auc_from_ranks(&is_positive, positive_probabilities);
+    let auc = weighted_auc(&is_positive, positive_probabilities, weights);
     finite_result("roc_auc_score", auc)
 }
 
@@ -150,6 +234,36 @@ pub fn roc_auc_score_ovr<Label>(
 where
     Label: PartialEq,
 {
+    roc_auc_score_ovr_with_weights(
+        actual,
+        probabilities,
+        classes,
+        Array1::ones(actual.len()).view(),
+    )
+}
+
+/// Returns the macro-averaged one-vs-rest area under the receiver-operating-
+/// characteristic curve, with rows weighted as in
+/// [`roc_auc_score_with_weights`]. Classes still count equally in the
+/// average.
+///
+/// Rows with a weight of zero are ignored, as if they were absent, but must
+/// still hold valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`roc_auc_score_ovr`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn roc_auc_score_ovr_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    probabilities: ArrayView2<'_, f64>,
+    classes: &[Label],
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64>
+where
+    Label: PartialEq,
+{
     if actual.is_empty() {
         return Err(MlError::EmptyMetricInput);
     }
@@ -165,6 +279,7 @@ where
             actual: probabilities.ncols(),
         });
     }
+    validate_sample_weights(weights, actual.len())?;
     if classes.len() < 2 {
         return Err(MlError::InsufficientClasses {
             required: 2,
@@ -187,56 +302,60 @@ where
     let mut total = 0.0;
     for (class_index, class) in classes.iter().enumerate() {
         let is_positive: Vec<bool> = actual.iter().map(|label| label == class).collect();
-        total += auc_from_ranks(&is_positive, probabilities.column(class_index));
+        total += weighted_auc(&is_positive, probabilities.column(class_index), weights);
     }
     #[allow(clippy::cast_precision_loss)]
     let macro_auc = total / classes.len() as f64;
     finite_result("roc_auc_score_ovr", macro_auc)
 }
 
-/// The rank-based binary AUC of `scores` against `is_positive`, without any
-/// input validation; shared by [`roc_auc_score`] and [`roc_auc_score_ovr`].
+/// The binary AUC of `scores` against `is_positive`, without any input
+/// validation; shared by [`roc_auc_score`] and [`roc_auc_score_ovr`].
+///
+/// Each group of tied scores beats the negative weight ranked below it, and
+/// half of the negative weight within it. The result is NaN when either class
+/// has no weight.
 #[allow(clippy::float_cmp)]
-fn auc_from_ranks(is_positive: &[bool], scores: ArrayView1<'_, f64>) -> f64 {
+fn weighted_auc(
+    is_positive: &[bool],
+    scores: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
+) -> f64 {
     let mut ranked: Vec<_> = scores
         .iter()
         .copied()
         .zip(is_positive.iter().copied())
+        .zip(weights.iter().copied())
         .collect();
-    ranked.sort_unstable_by(|left, right| left.0.total_cmp(&right.0));
+    ranked.sort_by(|((left, _), _), ((right, _), _)| left.total_cmp(right));
 
-    let positive_count = ranked.iter().filter(|(_, positive)| *positive).count();
-    let negative_count = ranked.len() - positive_count;
-    let mut positive_rank_sum = 0.0;
-    let mut start = 0;
-    while start < ranked.len() {
-        let mut end = start + 1;
-        while end < ranked.len() && ranked[end].0 == ranked[start].0 {
-            end += 1;
+    let mut positive_total = 0.0;
+    let mut negative_total = 0.0;
+    let mut beaten = 0.0;
+    for group in ranked.chunk_by(|((left, _), _), ((right, _), _)| left == right) {
+        let mut positive = 0.0;
+        let mut negative = 0.0;
+        for &((_, is_positive), weight) in group {
+            if is_positive {
+                positive += weight;
+            } else {
+                negative += weight;
+            }
         }
-        #[allow(clippy::cast_precision_loss)]
-        let average_rank = f64::midpoint((start + 1) as f64, end as f64);
-        let positives_in_group = ranked[start..end]
-            .iter()
-            .filter(|(_, positive)| *positive)
-            .count();
-        #[allow(clippy::cast_precision_loss)]
-        let positives_in_group = positives_in_group as f64;
-        positive_rank_sum += average_rank * positives_in_group;
-        start = end;
+        beaten += positive * (negative_total + negative / 2.0);
+        positive_total += positive;
+        negative_total += negative;
     }
 
-    #[allow(clippy::cast_precision_loss)]
-    let positive_count = positive_count as f64;
-    #[allow(clippy::cast_precision_loss)]
-    let negative_count = negative_count as f64;
-    (positive_rank_sum - positive_count * (positive_count + 1.0) / 2.0)
-        / (positive_count * negative_count)
+    let auc = beaten / (positive_total * negative_total);
+    // Rounding can push a perfect ranking just above one.
+    if auc > 1.0 { 1.0 } else { auc }
 }
 
 fn validate_binary_inputs<Label>(
     actual: ArrayView1<'_, Label>,
     probabilities: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
     positive_label: &Label,
 ) -> Result<()>
 where
@@ -263,7 +382,14 @@ where
         }
     }
 
-    let mut classes = actual.to_vec();
+    validate_sample_weights(weights, actual.len())?;
+
+    let mut classes: Vec<_> = actual
+        .iter()
+        .zip(weights)
+        .filter(|(_label, weight)| **weight > 0.0)
+        .map(|(label, _weight)| label)
+        .collect();
     classes.sort_unstable();
     classes.dedup();
     if classes.len() != 2 {
@@ -271,7 +397,7 @@ where
             class_count: classes.len(),
         });
     }
-    if classes.binary_search(positive_label).is_err() {
+    if classes.binary_search(&positive_label).is_err() {
         return Err(MlError::PositiveLabelNotFound);
     }
     Ok(())

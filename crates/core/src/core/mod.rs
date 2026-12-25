@@ -14,4 +14,4 @@ pub use traits::{Fit, Predict, Transform};
 pub use validation::{
     validate_feature_count, validate_feature_shape, validate_features, validate_features_allow_nan,
 };
-pub use weights::{ClassWeight, sample_weights_by_class, weighted_rows};
+pub use weights::{ClassWeight, sample_weights_by_class, validate_sample_weights, weighted_rows};

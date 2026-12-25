@@ -83,23 +83,17 @@ pub fn sample_weights_by_class<Label>(
     Array1::from_iter(targets.iter().map(class_weight))
 }
 
-/// Validates sample weights and drops the rows whose weight is zero, so an
-/// estimator only ever sees positive weights.
-///
-/// Row indices in later errors count the remaining rows.
+/// Checks that `weights` holds one usable weight for each of `n_samples` rows.
 ///
 /// # Errors
 ///
 /// Returns an error when the weight count differs from the row count, a
 /// weight is negative or non-finite, or the weights do not have a positive,
 /// finite sum.
-pub fn weighted_rows<'a, Target: Clone>(
-    dataset: &'a Dataset<Target>,
-    weights: ArrayView1<'_, f64>,
-) -> Result<(Cow<'a, Dataset<Target>>, Array1<f64>)> {
-    if weights.len() != dataset.n_samples() {
+pub fn validate_sample_weights(weights: ArrayView1<'_, f64>, n_samples: usize) -> Result<()> {
+    if weights.len() != n_samples {
         return Err(MlError::MismatchedSampleWeightCount {
-            expected: dataset.n_samples(),
+            expected: n_samples,
             actual: weights.len(),
         });
     }
@@ -114,6 +108,24 @@ pub fn weighted_rows<'a, Target: Clone>(
     if !total.is_finite() || total <= 0.0 {
         return Err(MlError::InvalidTotalSampleWeight(total));
     }
+    Ok(())
+}
+
+/// Validates sample weights and drops the rows whose weight is zero, so an
+/// estimator only ever sees positive weights.
+///
+/// Row indices in later errors count the remaining rows.
+///
+/// # Errors
+///
+/// Returns an error when the weight count differs from the row count, a
+/// weight is negative or non-finite, or the weights do not have a positive,
+/// finite sum.
+pub fn weighted_rows<'a, Target: Clone>(
+    dataset: &'a Dataset<Target>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<(Cow<'a, Dataset<Target>>, Array1<f64>)> {
+    validate_sample_weights(weights, dataset.n_samples())?;
 
     let kept: Vec<usize> = weights
         .iter()

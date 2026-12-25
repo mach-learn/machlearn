@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -239,7 +239,12 @@ class LinearDiscriminantAnalysis:
 
 class GaussianNaiveBayes:
     def __init__(self) -> None: ...
-    def fit(self, records: NDArray[np.float64], targets: NDArray[np.int64]) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
     @property
@@ -247,7 +252,12 @@ class GaussianNaiveBayes:
 
 class MultinomialNaiveBayes:
     def __init__(self, alpha: float = 1.0, fit_prior: bool = True) -> None: ...
-    def fit(self, records: NDArray[np.float64], targets: NDArray[np.int64]) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
     @property
@@ -260,7 +270,12 @@ class BernoulliNaiveBayes:
         fit_prior: bool = True,
         binarize: float | None = 0.0,
     ) -> None: ...
-    def fit(self, records: NDArray[np.float64], targets: NDArray[np.int64]) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
     @property
@@ -324,17 +339,51 @@ class StratifiedKFold:
         self, targets: list[int]
     ) -> list[tuple[NDArray[np.int64], NDArray[np.int64]]]: ...
 
-def accuracy_score(actual: NDArray[np.int64], predicted: NDArray[np.int64]) -> float: ...
-def mean_squared_error(actual: NDArray[np.float64], predicted: NDArray[np.float64]) -> float: ...
-def r2_score(actual: NDArray[np.float64], predicted: NDArray[np.float64]) -> float: ...
-def precision_score(actual: NDArray[np.int64], predicted: NDArray[np.int64]) -> float: ...
-def recall_score(actual: NDArray[np.int64], predicted: NDArray[np.int64]) -> float: ...
-def f1_score(actual: NDArray[np.int64], predicted: NDArray[np.int64]) -> float: ...
+def accuracy_score(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def mean_squared_error(
+    actual: NDArray[np.float64],
+    predicted: NDArray[np.float64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def r2_score(
+    actual: NDArray[np.float64],
+    predicted: NDArray[np.float64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def precision_score(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def recall_score(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def f1_score(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
 def roc_auc_score(
     actual: NDArray[np.int64],
     positive_probabilities: NDArray[np.float64],
     positive_label: int,
+    sample_weight: NDArray[np.float64] | None = None,
 ) -> float: ...
+@overload
 def confusion_matrix(
-    actual: NDArray[np.int64], predicted: NDArray[np.int64]
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: None = None,
 ) -> tuple[NDArray[np.int64], NDArray[np.int64]]: ...
+@overload
+def confusion_matrix(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.int64]]: ...

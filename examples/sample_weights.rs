@@ -1,7 +1,8 @@
 //! Making some rows or classes count for more during training.
 
 use machlearn::{
-    ClassWeight, Dataset, LinearRegression, LogisticRegression, Result, sample_weights_by_class,
+    ClassWeight, Dataset, LinearRegression, LogisticRegression, Result, accuracy_score,
+    accuracy_score_with_weights, sample_weights_by_class,
 };
 use ndarray::array;
 
@@ -46,5 +47,12 @@ fn main() -> Result<()> {
     });
     let model = LogisticRegression::new().fit_weighted(&payments, custom.view())?;
     println!("custom: {:?}", model.predict(borderline.view())?);
+
+    // The same weights make a metric care more about missed fraud.
+    let predicted = uniform.predict(payments.records())?;
+    let plain = accuracy_score(payments.targets(), predicted.view())?;
+    let weighted =
+        accuracy_score_with_weights(payments.targets(), predicted.view(), custom.view())?;
+    println!("accuracy: {plain:.3}, weighted: {weighted:.3}");
     Ok(())
 }

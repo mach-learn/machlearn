@@ -28,15 +28,21 @@ impl PyGaussianNaiveBayes {
     }
 
     /// Fits the model to `records` and integer `targets`.
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -109,15 +115,21 @@ impl PyMultinomialNaiveBayes {
     }
 
     /// Fits the model to `records` and integer `targets`.
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -190,15 +202,21 @@ impl PyBernoulliNaiveBayes {
     }
 
     /// Fits the model to `records` and integer `targets`.
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
