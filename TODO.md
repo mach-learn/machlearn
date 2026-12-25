@@ -89,7 +89,7 @@ Status markers:
 - [x] Audit dependencies and licenses (see `docs/dependency-license-audit.md`)
 - [x] Complete API documentation and runnable examples
 - [x] Define minimum-supported-Rust-version testing
-- [ ] Publish the `0.1.0` release
+- [x] Publish the `0.1.0` release
 
 ## 10. Regularized and additional linear models
 
@@ -217,13 +217,11 @@ Status markers:
       crate, `maturin develop`, and a new `python/tests/test_bindings.py`
       pytest suite (34 tests) covering every bound class/function. Verified
       by running the exact CI sequence locally in a fresh virtualenv.
-- [ ] Publish wheels / a PyPI release once the bound surface is broader
+- [x] Publish wheels / a PyPI release (`machlearn-rs` on PyPI)
 - [ ] WebAssembly wrapper crate (`wasm-bindgen`, published npm package) if a
       concrete consumer emerges — the library itself is already wasm-ready
       for non-parallel use at zero further cost (see `docs/interop-evaluation.md`)
 - [x] A user guide beyond the README, with worked examples on real (non-synthetic) datasets
-
-`Publish the 0.1.0 release` is tracked once, in section 9, once sections 10-14 below are as far along as the maintainer wants before a first release.
 
 ## Completed milestone exit criteria (sections 1-9)
 
@@ -237,8 +235,7 @@ The original library roadmap is complete:
 - property tests cover cross-cutting numerical invariants, and a Criterion benchmark suite exists;
 - dependency licenses are audited, the MSRV is verified, and the crate has a chosen license.
 
-Publishing `0.1.0` to crates.io is the one remaining step, gated on the
-maintainer's own account and judgment call on API stability.
+`0.1.0` is published on crates.io and tagged `v0.1.0`.
 
 ## Next milestone exit criteria
 
