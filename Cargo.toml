@@ -55,7 +55,7 @@ homepage.workspace = true
 readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = [".github", ".idea", "docs", "TODO.md", "scripts"]
+exclude = [".github", ".idea", "docs", "TODO.md", "scripts", "website"]
 
 [lints]
 workspace = true
