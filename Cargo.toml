@@ -78,6 +78,7 @@ parallel = [
     "machlearn-model-selection/parallel",
     "machlearn-core/parallel",
     "machlearn-unsupervised/parallel",
+    "machlearn-trees/parallel",
     "dep:rayon",
     "ndarray/rayon",
 ]
