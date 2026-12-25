@@ -10,7 +10,7 @@ use crate::linear_model::{
     coordinate_descent::{fit_coordinate_descent, validate_l1_ratio},
     logistic_regression::{validate_alpha, validate_max_iterations, validate_tolerance},
 };
-use machlearn_core::core::{Dataset, Fit, Predict, Result, weighted_rows};
+use machlearn_core::core::{Dataset, Fit, FitWeighted, Predict, Result, weighted_rows};
 
 const DEFAULT_MAX_ITERATIONS: usize = 1000;
 const DEFAULT_TOLERANCE: f64 = 1.0e-4;
@@ -198,6 +198,17 @@ impl Fit<&Dataset<f64>, ()> for ElasticNetRegression {
 
     fn fit(&self, dataset: &Dataset<f64>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl FitWeighted<&Dataset<f64>, ()> for ElasticNetRegression {
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 

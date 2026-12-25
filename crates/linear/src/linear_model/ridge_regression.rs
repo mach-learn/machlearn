@@ -8,7 +8,7 @@ use crate::linear_model::{
     LinearRegression,
     common::{predict_linear, scale_rows},
 };
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result, weighted_rows};
+use machlearn_core::core::{Dataset, Fit, FitWeighted, MlError, Predict, Result, weighted_rows};
 use machlearn_core::solver::solve_ridge;
 
 /// Configures L2-regularized linear regression.
@@ -151,6 +151,17 @@ impl Fit<&Dataset<f64>, ()> for RidgeRegression {
 
     fn fit(&self, dataset: &Dataset<f64>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl FitWeighted<&Dataset<f64>, ()> for RidgeRegression {
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 

@@ -12,8 +12,8 @@ use crate::linear_model::{
     },
 };
 use machlearn_core::core::{
-    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
-    weighted_rows,
+    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_feature_count,
+    validate_features, weighted_rows,
 };
 
 const DEFAULT_MAX_ITERATIONS: usize = 100;
@@ -252,6 +252,20 @@ where
 
     fn fit(&self, dataset: &Dataset<Label>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl<Label> FitWeighted<&Dataset<Label>, ()> for MulticlassLogisticRegression
+where
+    Label: Clone + Ord,
+{
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<Label>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 

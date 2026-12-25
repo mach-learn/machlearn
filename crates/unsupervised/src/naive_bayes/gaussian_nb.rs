@@ -8,7 +8,7 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
 
 use crate::naive_bayes::common::weight_rows;
 use machlearn_core::core::{
-    Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_feature_count, validate_features,
     weighted_rows,
 };
 
@@ -163,6 +163,20 @@ where
 
     fn fit(&self, dataset: &Dataset<Label>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl<Label> FitWeighted<&Dataset<Label>, ()> for GaussianNaiveBayes
+where
+    Label: Clone + Ord,
+{
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<Label>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 
