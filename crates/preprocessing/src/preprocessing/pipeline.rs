@@ -2,14 +2,15 @@
 // requiring callers to borrow a temporary view.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array2, ArrayView2};
+use ndarray::{Array2, ArrayView1, ArrayView2};
 
 use super::{
     FittedMinMaxScaler, FittedPolynomialFeatures, FittedSimpleImputer, FittedStandardScaler,
     MinMaxScaler, PolynomialFeatures, SimpleImputer, StandardScaler,
 };
 use machlearn_core::core::{
-    Dataset, Fit, Predict, Result, Transform, validate_feature_shape, validate_features,
+    Dataset, Fit, FitWeighted, Predict, Result, Transform, validate_feature_shape,
+    validate_features, weighted_rows,
 };
 
 /// An unfitted feature transformer that can be stored in a [`Pipeline`].
@@ -193,10 +194,46 @@ impl<Estimator> PipelineEstimator<Estimator> {
         Target: Clone,
         for<'d> Estimator: Fit<&'d Dataset<Target>, (), Fitted = Fitted>,
     {
+        self.fit_steps(dataset, |estimator, transformed| {
+            estimator.fit(transformed, ())
+        })
+    }
+
+    /// Fits like [`Self::fit`], but passes `weights` to the final estimator.
+    ///
+    /// Transformer steps do not use weights: every row with a positive weight
+    /// counts equally for them. Rows with a weight of zero are ignored by every
+    /// step, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Target, Fitted>(
+        &self,
+        dataset: &Dataset<Target>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedPipelineEstimator<Fitted>>
+    where
+        Target: Clone,
+        for<'d> Estimator: FitWeighted<&'d Dataset<Target>, (), Fitted = Fitted>,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_steps(&dataset, |estimator, transformed| {
+            estimator.fit_weighted(transformed, (), weights.view())
+        })
+    }
+
+    fn fit_steps<Target: Clone, Fitted>(
+        &self,
+        dataset: &Dataset<Target>,
+        fit_estimator: impl FnOnce(&Estimator, &Dataset<Target>) -> Result<Fitted>,
+    ) -> Result<FittedPipelineEstimator<Fitted>> {
         let fitted_pipeline = self.pipeline.fit(dataset.records())?;
         let transformed = fitted_pipeline.transform(dataset.records())?;
         let transformed_dataset = Dataset::new(transformed, dataset.targets().to_owned())?;
-        let estimator = self.estimator.fit(&transformed_dataset, ())?;
+        let estimator = fit_estimator(&self.estimator, &transformed_dataset)?;
         Ok(FittedPipelineEstimator {
             pipeline: fitted_pipeline,
             estimator,
@@ -213,6 +250,21 @@ where
 
     fn fit(&self, dataset: &Dataset<Target>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl<Target, Estimator, Fitted> FitWeighted<&Dataset<Target>, ()> for PipelineEstimator<Estimator>
+where
+    Target: Clone,
+    for<'d> Estimator: FitWeighted<&'d Dataset<Target>, (), Fitted = Fitted>,
+{
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<Target>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 

@@ -9,19 +9,21 @@ mod split;
 mod stratified_k_fold;
 mod validation_curve;
 
+pub use cross_validation::{CrossValidationScores, cross_validate, cross_validate_with_weights};
 #[cfg(feature = "parallel")]
-pub use cross_validation::cross_validate_parallel;
-pub use cross_validation::{CrossValidationScores, cross_validate};
+pub use cross_validation::{cross_validate_parallel, cross_validate_parallel_with_weights};
 pub use curve_scores::CurveScores;
+pub use grid_search::{
+    GridSearchEntry, GridSearchResult, ScoreDirection, grid_search, grid_search_with_weights,
+};
 #[cfg(feature = "parallel")]
-pub use grid_search::grid_search_parallel;
-pub use grid_search::{GridSearchEntry, GridSearchResult, ScoreDirection, grid_search};
+pub use grid_search::{grid_search_parallel, grid_search_parallel_with_weights};
 pub use k_fold::{Fold, KFold};
 pub use learning_curve::learning_curve;
 pub use parameter_grid::{ParameterGrid, ParameterSet, ParameterValue};
-pub use randomized_search::randomized_search;
+pub use randomized_search::{randomized_search, randomized_search_with_weights};
 #[cfg(feature = "parallel")]
-pub use randomized_search::randomized_search_parallel;
+pub use randomized_search::{randomized_search_parallel, randomized_search_parallel_with_weights};
 pub use split::{SplitOptions, train_test_split};
 pub use stratified_k_fold::StratifiedKFold;
 pub use validation_curve::validation_curve;

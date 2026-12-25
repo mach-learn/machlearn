@@ -12,7 +12,7 @@ use crate::{
     },
 };
 use machlearn_core::core::{
-    Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_feature_count, validate_features,
     weighted_rows,
 };
 
@@ -231,6 +231,17 @@ impl Fit<&Dataset<f64>, ()> for GradientBoostingRegressor {
 
     fn fit(&self, dataset: &Dataset<f64>, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
+    }
+}
+
+impl FitWeighted<&Dataset<f64>, ()> for GradientBoostingRegressor {
+    fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        (): (),
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted> {
+        Self::fit_weighted(self, dataset, weights)
     }
 }
 
