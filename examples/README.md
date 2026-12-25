@@ -60,8 +60,8 @@ root.
 | `model_envelope`                 | Version-tagging a fitted model before serializing it                                                         | `cargo run --example model_envelope --features serde`                |
 | `csv_dataset`                    | Loading a dataset from CSV data                                                                              | `cargo run --example csv_dataset --features csv`                     |
 | `arrow_dataset`                  | Loading a dataset from an Arrow `RecordBatch`, imputing nulls                                                | `cargo run --example arrow_dataset --features arrow`                 |
-| `iris_classification`            | Full worked classification example on real Iris flower data (see the [project page](https://jmishra01.github.io/machlearn/))    | `cargo run --example iris_classification --features csv`             |
-| `mtcars_regression`              | Full worked regression example on real 1974 car road-test data (see the [project page](https://jmishra01.github.io/machlearn/)) | `cargo run --example mtcars_regression --features csv`               |
+| `iris_classification`            | Full worked classification example on real Iris flower data (see the [project page](https://mach-learn.github.io/machlearn/))    | `cargo run --example iris_classification --features csv`             |
+| `mtcars_regression`              | Full worked regression example on real 1974 car road-test data (see the [project page](https://mach-learn.github.io/machlearn/)) | `cargo run --example mtcars_regression --features csv`               |
 | `parallel_batches`               | Transforming independent batches with Rayon                                                                  | `cargo run --example parallel_batches --features parallel`           |
 
 Compile every example with every optional feature:

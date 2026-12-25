@@ -1,0 +1,119 @@
+@import '@fontsource-variable/schibsted-grotesk';
+@import '@fontsource/commit-mono/latin-400.css';
+
+/* Colour is reserved for data and syntax; the interface itself is ink on paper. */
+:root {
+	color-scheme: light dark;
+	--surface: light-dark(#ffffff, #14171a);
+	--sunken: light-dark(#f2f4f5, #1d2125);
+	--ink: light-dark(#14171a, #eceff1);
+	--ink-2: light-dark(#525b63, #a4aeb6);
+	--line: light-dark(#d9dee2, #30363c);
+	--series-1: light-dark(#257de0, #338ced);
+	--series-2: light-dark(#f47230, #e76624);
+	--series-3: light-dark(#00b894, #00a888);
+	--sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+	--mono: 'Commit Mono', ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	scroll-padding-top: 1.5rem;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 1.0625rem/1.6 var(--sans);
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	line-height: 1.15;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+h1 {
+	font-size: clamp(2.1rem, 1.4rem + 2.6vw, 3.4rem);
+	line-height: 1.05;
+	letter-spacing: -0.035em;
+}
+
+h2 {
+	font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+}
+
+h3 {
+	font-size: 1.125rem;
+	letter-spacing: -0.01em;
+}
+
+p {
+	margin: 0;
+	max-width: 65ch;
+	text-wrap: pretty;
+}
+
+a {
+	color: inherit;
+	text-decoration-color: var(--ink-2);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+a:hover {
+	text-decoration-color: currentColor;
+	text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+	outline: 2px solid var(--series-1);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+code {
+	font-family: var(--mono);
+	font-size: 0.9em;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+th,
+td {
+	padding: 0.6rem 1rem 0.6rem 0;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	vertical-align: baseline;
+}
+
+th {
+	font-weight: 600;
+}
+
+.wrap {
+	width: min(100% - 2.5rem, 74rem);
+	margin-inline: auto;
+}
+
+.muted {
+	color: var(--ink-2);
+}
+
+.scroll-x {
+	overflow-x: auto;
+}
