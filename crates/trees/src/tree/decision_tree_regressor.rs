@@ -5,7 +5,7 @@
 use ndarray::{Array1, ArrayView2};
 
 use crate::tree::common::{
-    GrowthLimits, Node, build_tree, feature_importances, target_mean, target_variance,
+    GrowthLimits, Node, VarianceCriterion, build_tree, feature_importances,
     validate_min_samples_leaf, validate_min_samples_split,
 };
 use machlearn_core::core::{
@@ -112,9 +112,7 @@ impl DecisionTreeRegressor {
         }
 
         let targets = dataset.targets().to_owned();
-        let weights = Array1::from_elem(dataset.n_samples(), 1.0);
-        let impurity = |rows: &[usize]| target_variance(&targets, rows);
-        let make_leaf = |rows: &[usize]| target_mean(&targets, rows);
+        let criterion = VarianceCriterion { targets: &targets };
         let limits = GrowthLimits {
             max_depth: self.max_depth,
             min_samples_split: self.min_samples_split,
@@ -127,9 +125,7 @@ impl DecisionTreeRegressor {
             rows,
             0,
             &limits,
-            weights.view(),
-            &impurity,
-            &make_leaf,
+            &criterion,
             &mut feature_sampler,
         );
 

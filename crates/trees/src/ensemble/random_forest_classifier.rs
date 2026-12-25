@@ -11,7 +11,7 @@ use crate::{
         MaxFeatures, max_features_count, validate_max_features, validate_n_estimators,
     },
     tree::{
-        GrowthLimits, Node, build_tree, feature_importances, gini_impurity, leaf_probabilities,
+        GiniCriterion, GrowthLimits, Node, build_tree, feature_importances,
         validate_min_samples_leaf, validate_min_samples_split,
     },
 };
@@ -199,9 +199,11 @@ impl RandomForestClassifier {
         );
 
         let weights = Array1::from_elem(n_samples, 1.0);
-        let impurity = |rows: &[usize]| gini_impurity(&encoded, n_classes, weights.view(), rows);
-        let make_leaf =
-            |rows: &[usize]| leaf_probabilities(&encoded, n_classes, weights.view(), rows);
+        let criterion = GiniCriterion {
+            encoded: &encoded,
+            n_classes,
+            weights: weights.view(),
+        };
         let limits = GrowthLimits {
             max_depth: self.max_depth,
             min_samples_split: self.min_samples_split,
@@ -223,9 +225,7 @@ impl RandomForestClassifier {
                 bootstrap_rows,
                 0,
                 &limits,
-                weights.view(),
-                &impurity,
-                &make_leaf,
+                &criterion,
                 &mut feature_sampler,
             ));
         }
