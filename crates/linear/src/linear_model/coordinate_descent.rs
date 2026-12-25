@@ -1,6 +1,8 @@
 use ndarray::{Array1, Axis};
 
-use crate::linear_model::{convergence::ConvergenceReport, ridge_regression::center};
+use crate::linear_model::{
+    common::scale_rows, convergence::ConvergenceReport, ridge_regression::center,
+};
 use machlearn_core::core::{Dataset, MlError, Result, validate_features};
 
 const MINIMUM_FEATURE_NORM: f64 = 1.0e-12;
@@ -29,6 +31,7 @@ const MINIMUM_FEATURE_NORM: f64 = 1.0e-12;
 /// `max_iterations`.
 pub(super) fn fit_coordinate_descent(
     dataset: &Dataset<f64>,
+    weights: &Array1<f64>,
     fit_intercept: bool,
     alpha: f64,
     l1_ratio: f64,
@@ -38,7 +41,7 @@ pub(super) fn fit_coordinate_descent(
     validate_features(dataset.records())?;
 
     let (centered_records, centered_targets, feature_means, target_mean) = if fit_intercept {
-        center(dataset)?
+        center(dataset, weights)?
     } else {
         for (index, &target) in dataset.targets().iter().enumerate() {
             if !target.is_finite() {
@@ -53,14 +56,15 @@ pub(super) fn fit_coordinate_descent(
         )
     };
 
-    #[allow(clippy::cast_precision_loss)]
-    let n_samples = dataset.n_samples() as f64;
+    let (centered_records, centered_targets) =
+        scale_rows(centered_records, centered_targets, weights);
+    let total_weight = weights.sum();
     let l1_penalty = alpha * l1_ratio;
     let l2_penalty = alpha * (1.0 - l1_ratio);
 
     let feature_norms: Vec<f64> = centered_records
         .axis_iter(Axis(1))
-        .map(|column| column.iter().map(|value| value * value).sum::<f64>() / n_samples)
+        .map(|column| column.iter().map(|value| value * value).sum::<f64>() / total_weight)
         .collect();
 
     let mut coefficients = Array1::<f64>::zeros(dataset.n_features());
@@ -80,7 +84,7 @@ pub(super) fn fit_coordinate_descent(
             let previous_coefficient = coefficients[feature_index];
 
             residual.scaled_add(previous_coefficient, &column);
-            let rho = column.dot(&residual) / n_samples;
+            let rho = column.dot(&residual) / total_weight;
             let new_coefficient = soft_threshold(rho, l1_penalty) / (feature_norm + l2_penalty);
             residual.scaled_add(-new_coefficient, &column);
 

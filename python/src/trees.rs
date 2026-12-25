@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
+use crate::weights::parse_class_weight;
 
 /// CART-style decision-tree regression.
 #[pyclass(name = "DecisionTreeRegressor")]
@@ -24,8 +25,17 @@ impl PyDecisionTreeRegressor {
     }
 
     /// Fits the tree to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -59,24 +69,32 @@ pub struct PyDecisionTreeClassifier {
 #[pymethods]
 impl PyDecisionTreeClassifier {
     #[new]
-    #[pyo3(signature = (max_depth=None))]
-    fn new(max_depth: Option<usize>) -> Self {
-        Self {
-            config: machlearn::DecisionTreeClassifier::new().with_max_depth(max_depth),
+    #[pyo3(signature = (max_depth=None, class_weight=None))]
+    fn new(max_depth: Option<usize>, class_weight: Option<&str>) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::DecisionTreeClassifier::new()
+                .with_max_depth(max_depth)
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
-        }
+        })
     }
 
     /// Fits the tree to `records` and integer `targets`.
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -117,8 +135,17 @@ impl PyRandomForestRegressor {
     }
 
     /// Fits the forest to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -150,27 +177,38 @@ pub struct PyRandomForestClassifier {
 #[pymethods]
 impl PyRandomForestClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, max_depth=None))]
-    fn new(n_estimators: usize, max_depth: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=100, max_depth=None, class_weight=None))]
+    fn new(
+        n_estimators: usize,
+        max_depth: Option<usize>,
+        class_weight: Option<&str>,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::RandomForestClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
-                .with_max_depth(max_depth),
+                .with_max_depth(max_depth)
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
         })
     }
 
     /// Fits the forest to `records` and integer `targets`.
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 

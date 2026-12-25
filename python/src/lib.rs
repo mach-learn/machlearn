@@ -10,6 +10,7 @@ mod naive_bayes;
 mod neighbors;
 mod preprocessing;
 mod trees;
+mod weights;
 
 use pyo3::prelude::*;
 
