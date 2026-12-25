@@ -145,7 +145,7 @@ impl ParameterSet {
     }
 
     /// Iterates over assignments in lexicographic name order.
-    #[must_use]
+    #[must_use = "iterators are lazy and do nothing unless consumed"]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &ParameterValue)> {
         self.values
             .iter()
