@@ -37,6 +37,7 @@ fn machlearn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<trees::PyRandomForestClassifier>()?;
     m.add_class::<boosting::PyGradientBoostingRegressor>()?;
     m.add_class::<boosting::PyGradientBoostingClassifier>()?;
+    m.add_class::<boosting::PyMulticlassGradientBoostingClassifier>()?;
     m.add_class::<boosting::PyAdaBoostClassifier>()?;
     m.add_class::<neighbors::PyKNeighborsRegressor>()?;
     m.add_class::<neighbors::PyKNeighborsClassifier>()?;
