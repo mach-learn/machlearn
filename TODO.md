@@ -1,6 +1,6 @@
 # MachLearn development tracker
 
-Last updated: 2026-08-20
+Last updated: 2026-12-26
 
 Status markers:
 
@@ -90,7 +90,7 @@ Status markers:
 - [x] Complete API documentation and runnable examples
 - [x] Define minimum-supported-Rust-version testing
 - [x] Publish the `0.1.0` release
-- [ ] Publish the `0.2.0` release (see `CHANGELOG.md`)
+- [x] Publish the `0.2.0` release (see `CHANGELOG.md`)
 
 ## 10. Regularized and additional linear models
 
@@ -236,7 +236,7 @@ The original library roadmap is complete:
 - property tests cover cross-cutting numerical invariants, and a Criterion benchmark suite exists;
 - dependency licenses are audited, the MSRV is verified, and the crate has a chosen license.
 
-`0.1.0` is published on crates.io and tagged `v0.1.0`.
+`0.2.0` is published on crates.io and tagged `v0.2.0`.
 
 ## Next milestone exit criteria
 
