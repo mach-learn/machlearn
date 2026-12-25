@@ -39,9 +39,9 @@ The current foundation provides:
 - Gaussian Naive Bayes classification with configurable variance smoothing;
 - CART-style decision-tree classification and regression with feature importances;
 - bootstrap-aggregated random forests with per-split feature subsampling;
-- sample weights for linear models, trees, forests, boosting, Naive Bayes, and
-  the evaluation metrics, plus balanced class weights for all of those
-  classifiers except Naive Bayes;
+- sample weights for linear models, trees, forests, boosting, Naive Bayes, the
+  evaluation metrics, cross-validation, and hyperparameter search, plus
+  balanced class weights for all of those classifiers except Naive Bayes;
 - k-means clustering with k-means++ or random initialization;
 - principal component analysis with explained-variance reporting;
 - a versioned model-serialization envelope, and optional CSV and Arrow `RecordBatch` dataset loading.

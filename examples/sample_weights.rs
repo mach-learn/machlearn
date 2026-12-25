@@ -1,8 +1,9 @@
 //! Making some rows or classes count for more during training.
 
 use machlearn::{
-    ClassWeight, Dataset, LinearRegression, LogisticRegression, Result, accuracy_score,
-    accuracy_score_with_weights, sample_weights_by_class,
+    ClassWeight, Dataset, LinearRegression, LogisticRegression, Result, StratifiedKFold,
+    accuracy_score, accuracy_score_with_weights, cross_validate_with_weights,
+    sample_weights_by_class,
 };
 use ndarray::array;
 
@@ -54,5 +55,16 @@ fn main() -> Result<()> {
     let weighted =
         accuracy_score_with_weights(payments.targets(), predicted.view(), custom.view())?;
     println!("accuracy: {plain:.3}, weighted: {weighted:.3}");
+
+    // Cross-validation uses the weights both to fit and to score every fold.
+    let folds = StratifiedKFold::new(2)?.split(&payments.targets().to_vec())?;
+    let scores = cross_validate_with_weights(
+        &LogisticRegression::new(),
+        &payments,
+        custom.view(),
+        &folds,
+        accuracy_score_with_weights,
+    )?;
+    println!("cross-validated weighted accuracy: {:.3}", scores.mean());
     Ok(())
 }

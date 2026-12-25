@@ -1,3 +1,5 @@
+use ndarray::ArrayView1;
+
 use crate::core::Result;
 
 /// Fits an estimator to features and targets.
@@ -16,6 +18,26 @@ pub trait Fit<X, Y> {
     /// Returns an error when the inputs are incompatible with the estimator or
     /// fitting cannot produce a valid model.
     fn fit(&self, features: X, targets: Y) -> Result<Self::Fitted>;
+}
+
+/// Fits an estimator while letting some training rows count more than others.
+///
+/// Implement this next to [`Fit`] to use an estimator with weighted
+/// cross-validation and hyperparameter search. A row with a weight of zero
+/// should be treated as if it were absent.
+pub trait FitWeighted<X, Y>: Fit<X, Y> {
+    /// Fits the estimator to `features` and `targets`, with one weight per row.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when [`Fit::fit`] would, or when the weights do not
+    /// match the rows or are not usable.
+    fn fit_weighted(
+        &self,
+        features: X,
+        targets: Y,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<Self::Fitted>;
 }
 
 /// Generates predictions from a fitted model.
