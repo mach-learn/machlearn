@@ -245,3 +245,67 @@ def test_manual_cross_validation_with_kfold():
         scores.append(mach_learn.r2_score(targets[test_idx], predictions))
 
     assert all(score > 0.99 for score in scores)
+
+
+@pytest.mark.parametrize(
+    "make_model",
+    [
+        lambda: mach_learn.LinearRegression(),
+        lambda: mach_learn.RidgeRegression(alpha=0.5),
+        lambda: mach_learn.LassoRegression(alpha=0.1),
+        lambda: mach_learn.ElasticNetRegression(alpha=0.1, l1_ratio=0.5),
+        lambda: mach_learn.DecisionTreeRegressor(max_depth=1),
+        lambda: mach_learn.RandomForestRegressor(n_estimators=10),
+        lambda: mach_learn.GradientBoostingRegressor(n_estimators=5, max_depth=1),
+    ],
+)
+def test_regressors_accept_sample_weight(make_model):
+    records = np.array([[1.0], [2.0], [3.0], [4.0], [5.0]])
+    dataset = mach_learn.Dataset(records, np.array([1.0, 3.0, 2.0, 9.0, 4.0]))
+    plain, unit, weighted = make_model(), make_model(), make_model()
+    plain.fit(dataset)
+    unit.fit(dataset, sample_weight=np.ones(5))
+    weighted.fit(dataset, sample_weight=np.array([1.0, 1.0, 1.0, 20.0, 1.0]))
+    np.testing.assert_array_equal(plain.predict(records), unit.predict(records))
+    assert not np.allclose(plain.predict(records), weighted.predict(records))
+    with pytest.raises(ValueError):
+        plain.fit(dataset, sample_weight=np.ones(4))
+
+
+@pytest.mark.parametrize(
+    "make_model",
+    [
+        lambda **options: mach_learn.LogisticRegression(**options),
+        lambda **options: mach_learn.DecisionTreeClassifier(max_depth=1, **options),
+        lambda **options: mach_learn.RandomForestClassifier(n_estimators=25, **options),
+        lambda **options: mach_learn.GradientBoostingClassifier(max_depth=1, **options),
+        lambda **options: mach_learn.AdaBoostClassifier(n_estimators=1, **options),
+    ],
+)
+def test_binary_classifiers_accept_weights(make_model):
+    # Class 1 is rare, and the point at 1.0 is as likely to be either class.
+    records = np.array([[0.0]] * 9 + [[1.0]] * 3 + [[1.0]] * 2)
+    targets = np.array([0] * 12 + [1] * 2, dtype=np.int64)
+    query = np.array([[1.0]])
+
+    model = make_model()
+    model.fit(records, targets)
+    assert model.predict(query)[0] == 0
+    model.fit(records, targets, sample_weight=np.where(targets == 1, 10.0, 1.0))
+    assert model.predict(query)[0] == 1
+    balanced = make_model(class_weight="balanced")
+    balanced.fit(records, targets)
+    assert balanced.predict(query)[0] == 1
+
+    with pytest.raises(ValueError):
+        make_model(class_weight="other")
+
+
+def test_multiclass_gradient_boosting_accepts_weights():
+    records = np.array([[0.0]] * 4 + [[1.0]] * 3 + [[1.0]] * 2)
+    targets = np.array([0] * 4 + [1] * 3 + [2] * 2, dtype=np.int64)
+    model = mach_learn.MulticlassGradientBoostingClassifier(n_estimators=10)
+    model.fit(records, targets)
+    assert model.predict(np.array([[1.0]]))[0] == 1
+    model.fit(records, targets, sample_weight=np.where(targets == 2, 5.0, 1.0))
+    assert model.predict(np.array([[1.0]]))[0] == 2

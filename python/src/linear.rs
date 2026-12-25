@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
+use crate::weights::parse_class_weight;
 
 /// Ordinary least-squares linear regression.
 #[pyclass(name = "LinearRegression")]
@@ -24,8 +25,17 @@ impl PyLinearRegression {
     }
 
     /// Fits the model to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -82,25 +92,33 @@ pub struct PyLogisticRegression {
 #[pymethods]
 impl PyLogisticRegression {
     #[new]
-    #[pyo3(signature = (fit_intercept=true))]
-    fn new(fit_intercept: bool) -> Self {
-        Self {
-            config: machlearn::LogisticRegression::new().with_intercept(fit_intercept),
+    #[pyo3(signature = (fit_intercept=true, class_weight=None))]
+    fn new(fit_intercept: bool, class_weight: Option<&str>) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::LogisticRegression::new()
+                .with_intercept(fit_intercept)
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
-        }
+        })
     }
 
     /// Fits the model to `records` and integer `targets` (exactly two
     /// distinct values).
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -188,8 +206,17 @@ impl PyRidgeRegression {
     }
 
     /// Fits the model to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -249,8 +276,17 @@ impl PyLassoRegression {
     }
 
     /// Fits the model to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -310,8 +346,17 @@ impl PyElasticNetRegression {
     }
 
     /// Fits the model to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 

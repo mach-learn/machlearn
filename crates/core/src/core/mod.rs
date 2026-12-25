@@ -4,6 +4,7 @@ mod envelope;
 mod error;
 mod traits;
 mod validation;
+mod weights;
 
 pub use dataset::Dataset;
 #[cfg(feature = "serde")]
@@ -13,3 +14,4 @@ pub use traits::{Fit, Predict, Transform};
 pub use validation::{
     validate_feature_count, validate_feature_shape, validate_features, validate_features_allow_nan,
 };
+pub use weights::{ClassWeight, sample_weights_by_class, weighted_rows};

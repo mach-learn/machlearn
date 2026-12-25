@@ -2,13 +2,15 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::linear_model::{
     common::{predict_linear, sigmoid},
     convergence::ConvergenceReport,
 };
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result, validate_features};
+use machlearn_core::core::{
+    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_features, weighted_rows,
+};
 use machlearn_core::solver::solve_least_squares;
 
 const DEFAULT_MAX_ITERATIONS: usize = 100;
@@ -27,6 +29,8 @@ pub struct LogisticRegression {
     fit_intercept: bool,
     max_iterations: usize,
     tolerance: f64,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for LogisticRegression {
@@ -36,6 +40,7 @@ impl Default for LogisticRegression {
             fit_intercept: true,
             max_iterations: DEFAULT_MAX_ITERATIONS,
             tolerance: DEFAULT_TOLERANCE,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -49,6 +54,7 @@ impl LogisticRegression {
             fit_intercept: true,
             max_iterations: DEFAULT_MAX_ITERATIONS,
             tolerance: DEFAULT_TOLERANCE,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -109,6 +115,23 @@ impl LogisticRegression {
         self.fit_intercept
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured iteration budget.
     #[must_use]
     pub const fn max_iterations(self) -> usize {
@@ -137,10 +160,47 @@ impl LogisticRegression {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Weights scale the log loss but not the penalty, so doubling every
+    /// weight has the same effect as halving the regularization strength. Rows
+    /// with a weight of zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedLogisticRegression<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedLogisticRegression<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_alpha(self.alpha)?;
         validate_max_iterations(self.max_iterations)?;
         validate_tolerance(self.tolerance)?;
         let classes = sorted_binary_classes(dataset)?;
+        let weights = self.class_weight.apply(dataset.targets(), weights);
         let encoded = Array1::from_iter(
             dataset
                 .targets()
@@ -150,6 +210,7 @@ impl LogisticRegression {
         let (parameters, convergence) = fit_parameters(
             dataset.records(),
             &encoded,
+            &weights,
             self.fit_intercept,
             self.alpha,
             self.max_iterations,
@@ -340,6 +401,7 @@ where
 pub(super) fn fit_parameters(
     records: ArrayView2<'_, f64>,
     encoded: &Array1<usize>,
+    sample_weights: &Array1<f64>,
     fit_intercept: bool,
     alpha: f64,
     max_iterations: usize,
@@ -352,8 +414,13 @@ pub(super) fn fit_parameters(
     let penalty_rows = if alpha > 0.0 { records.ncols() } else { 0 };
     let mut parameters = Array1::zeros(parameter_count);
     if fit_intercept {
-        #[allow(clippy::cast_precision_loss)]
-        let positive_fraction = encoded.iter().sum::<usize>() as f64 / encoded.len() as f64;
+        let positive_weight: f64 = encoded
+            .iter()
+            .zip(sample_weights)
+            .filter(|(class, _weight)| **class == 1)
+            .map(|(_class, weight)| weight)
+            .sum();
+        let positive_fraction = positive_weight / sample_weights.sum();
         parameters[0] = (positive_fraction / (1.0 - positive_fraction)).ln();
     }
 
@@ -371,7 +438,7 @@ pub(super) fn fit_parameters(
             }
             let probability = sigmoid(score);
             let weight = (probability * (1.0 - probability)).max(MINIMUM_WEIGHT);
-            let square_root_weight = weight.sqrt();
+            let square_root_weight = (weight * sample_weights[row_index]).sqrt();
             let target = if encoded[row_index] == 1 { 1.0 } else { 0.0 };
             let adjusted_target = score + (target - probability) / weight;
 

@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::ArrayView2;
+use ndarray::{Array1, ArrayView2};
 use rand::{RngExt, SeedableRng, seq::index};
 use rand_chacha::ChaCha8Rng;
 #[cfg(feature = "parallel")]
@@ -70,9 +70,18 @@ pub(super) fn max_features_count(max_features: MaxFeatures, n_features: usize) -
     requested.clamp(1, n_features)
 }
 
+/// Scales positive weights so they average one.
+pub(super) fn with_unit_mean(weights: Array1<f64>) -> Array1<f64> {
+    #[allow(clippy::cast_precision_loss)]
+    let scale = weights.len() as f64 / weights.sum();
+    weights * scale
+}
+
 /// Everything the trees of one random forest share.
 pub(super) struct ForestPlan<'a, C> {
     pub(super) records: ArrayView2<'a, f64>,
+    /// Relative probability of drawing each row for a bootstrap sample.
+    pub(super) weights: &'a Array1<f64>,
     pub(super) limits: GrowthLimits,
     /// Number of candidate features drawn at each split.
     pub(super) feature_count: usize,
@@ -105,10 +114,7 @@ where
         let mut rng = ChaCha8Rng::seed_from_u64(self.seed);
         rng.set_stream(tree_index as u64);
 
-        let n_samples = self.records.nrows();
-        let bootstrap_rows: Vec<usize> = (0..n_samples)
-            .map(|_| rng.random_range(0..n_samples))
-            .collect();
+        let bootstrap_rows = draw_rows(self.weights, &mut rng);
         let mut feature_sampler = |available: usize| {
             index::sample(&mut rng, available, self.feature_count.min(available)).into_vec()
         };
@@ -123,12 +129,55 @@ where
     }
 }
 
+/// Draws as many rows as there are, with replacement, each with probability
+/// proportional to its positive weight.
+#[allow(clippy::float_cmp)]
+fn draw_rows(weights: &Array1<f64>, rng: &mut ChaCha8Rng) -> Vec<usize> {
+    let n_samples = weights.len();
+    if weights.iter().all(|&weight| weight == weights[0]) {
+        return (0..n_samples)
+            .map(|_| rng.random_range(0..n_samples))
+            .collect();
+    }
+
+    let mut total = 0.0;
+    let cumulative: Vec<f64> = weights
+        .iter()
+        .map(|weight| {
+            total += weight;
+            total
+        })
+        .collect();
+    (0..n_samples)
+        .map(|_| {
+            let position = rng.random::<f64>() * total;
+            // Rounding can place a position at the very end of the range.
+            cumulative
+                .partition_point(|&end| end <= position)
+                .min(n_samples - 1)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use ndarray::{Array1, Array2};
+    use ndarray::Array2;
 
     use super::*;
     use crate::tree::VarianceCriterion;
+
+    #[test]
+    fn rows_are_drawn_in_proportion_to_their_weight() {
+        let weights = Array1::from_shape_fn(10_000, |row| if row % 2 == 0 { 3.0 } else { 1.0 });
+        let mut rng = ChaCha8Rng::seed_from_u64(5);
+
+        let rows = draw_rows(&weights, &mut rng);
+
+        assert_eq!(rows.len(), 10_000);
+        let heavy = rows.iter().filter(|&&row| row % 2 == 0).count();
+        // Expect 7500, with a standard deviation of about 43.
+        assert!((7_250..=7_750).contains(&heavy), "{heavy}");
+    }
 
     #[test]
     fn forest_matches_trees_grown_one_at_a_time() {
@@ -136,8 +185,11 @@ mod tests {
             f64::from(u32::try_from((row * (7 + 4 * column) + column) % 31).unwrap())
         });
         let targets = Array1::from_shape_fn(60, |row| records[[row, 0]] * records[[row, 1]]);
+        let weights = Array1::from_shape_fn(60, |row| 1.0 + records[[row, 2]]);
+        let row_weights = Array1::ones(60);
         let plan = ForestPlan {
             records: records.view(),
+            weights: &weights,
             limits: GrowthLimits {
                 max_depth: None,
                 min_samples_split: 2,
@@ -145,7 +197,10 @@ mod tests {
             },
             feature_count: 2,
             seed: 11,
-            criterion: VarianceCriterion { targets: &targets },
+            criterion: VarianceCriterion {
+                targets: &targets,
+                weights: row_weights.view(),
+            },
         };
 
         let forest = plan.grow(12);
