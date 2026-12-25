@@ -4,10 +4,12 @@
 
 use std::f64::consts::PI;
 
-use ndarray::{Array1, Array2, ArrayView2, Axis};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
 
+use crate::naive_bayes::common::weight_rows;
 use machlearn_core::core::{
     Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const MINIMUM_VARIANCE: f64 = 1.0e-12;
@@ -45,7 +47,7 @@ impl GaussianNaiveBayes {
     /// Sets the variance-smoothing factor.
     ///
     /// This fraction of the largest per-feature variance observed across the
-    /// whole training set is added to every class's per-feature variance,
+    /// whole training set, weighted when sample weights are given, is added to every class's per-feature variance,
     /// preventing zero-variance features from producing infinite densities.
     ///
     /// # Errors
@@ -75,15 +77,50 @@ impl GaussianNaiveBayes {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Means, variances, priors, and the variance that smoothing is based on
+    /// are all weighted. Rows with a weight of zero are ignored, as if they
+    /// were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedGaussianNaiveBayes<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedGaussianNaiveBayes<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_var_smoothing(self.var_smoothing)?;
         validate_features(dataset.records())?;
 
         let classes = sorted_classes(dataset);
         let n_classes = classes.len();
         let n_features = dataset.n_features();
-        #[allow(clippy::cast_precision_loss)]
-        let total_samples = dataset.n_samples() as f64;
-        let epsilon = self.var_smoothing * feature_variance_max(dataset.records());
+        let total_weight = weights.sum();
+        let epsilon = self.var_smoothing * feature_variance_max(dataset.records(), &weights);
 
         let mut class_log_priors = Array1::zeros(n_classes);
         let mut means = Array2::zeros((n_classes, n_features));
@@ -96,22 +133,16 @@ impl GaussianNaiveBayes {
                 .enumerate()
                 .filter_map(|(row_index, label)| (label == class).then_some(row_index))
                 .collect();
-            #[allow(clippy::cast_precision_loss)]
-            let class_count = rows.len() as f64;
+            let class_weights = weights.select(Axis(0), &rows);
             let class_records = dataset.records().select(Axis(0), &rows);
 
-            for (feature_index, column) in class_records.axis_iter(Axis(1)).enumerate() {
-                let mean = column.sum() / class_count;
-                let variance = column
-                    .iter()
-                    .map(|value| (value - mean).powi(2))
-                    .sum::<f64>()
-                    / class_count
-                    + epsilon;
+            let moments = weighted_moments(class_records, &class_weights);
+            for (feature_index, (mean, variance)) in moments.into_iter().enumerate() {
+                let variance = variance + epsilon;
                 means[[class_index, feature_index]] = mean;
                 variances[[class_index, feature_index]] = variance.max(MINIMUM_VARIANCE);
             }
-            class_log_priors[class_index] = (class_count / total_samples).ln();
+            class_log_priors[class_index] = (class_weights.sum() / total_weight).ln();
         }
 
         Ok(FittedGaussianNaiveBayes {
@@ -291,20 +322,31 @@ where
     classes
 }
 
-fn feature_variance_max(records: ArrayView2<'_, f64>) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    let n_samples = records.nrows() as f64;
+fn feature_variance_max(records: ArrayView2<'_, f64>, weights: &Array1<f64>) -> f64 {
+    weighted_moments(records.to_owned(), weights)
+        .into_iter()
+        .map(|(_mean, variance)| variance)
+        .fold(0.0_f64, f64::max)
+}
+
+/// Returns the weighted mean and variance of every feature.
+fn weighted_moments(records: Array2<f64>, weights: &Array1<f64>) -> Vec<(f64, f64)> {
+    let total_weight = weights.sum();
+    let weighted_records = weight_rows(records.clone(), weights);
     records
         .axis_iter(Axis(1))
-        .map(|column| {
-            let mean = column.sum() / n_samples;
-            column
+        .zip(weighted_records.axis_iter(Axis(1)))
+        .map(|(column, weighted_column)| {
+            let mean = weighted_column.sum() / total_weight;
+            let variance = column
                 .iter()
-                .map(|value| (value - mean).powi(2))
+                .zip(weights)
+                .map(|(value, weight)| (value - mean).powi(2) * weight)
                 .sum::<f64>()
-                / n_samples
+                / total_weight;
+            (mean, variance)
         })
-        .fold(0.0_f64, f64::max)
+        .collect()
 }
 
 fn validate_var_smoothing(var_smoothing: f64) -> Result<()> {

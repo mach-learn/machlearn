@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::ArrayView2;
+use ndarray::{Array1, Array2, ArrayView2};
 
 use machlearn_core::core::{MlError, Result};
 
@@ -24,4 +24,12 @@ pub(super) fn validate_alpha(alpha: f64) -> Result<()> {
         return Err(MlError::InvalidAlpha(alpha));
     }
     Ok(())
+}
+
+/// Multiplies every row by its weight.
+pub(super) fn weight_rows(mut records: Array2<f64>, weights: &Array1<f64>) -> Array2<f64> {
+    for (mut row, &weight) in records.rows_mut().into_iter().zip(weights) {
+        row *= weight;
+    }
+    records
 }

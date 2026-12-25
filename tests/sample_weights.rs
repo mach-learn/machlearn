@@ -3,11 +3,12 @@
 
 use approx::assert_abs_diff_eq;
 use machlearn::{
-    AdaBoostClassifier, ClassWeight, Dataset, DecisionTreeClassifier, DecisionTreeRegressor,
-    ElasticNetRegression, GradientBoostingClassifier, GradientBoostingRegressor, LassoRegression,
-    LinearRegression, LogisticRegression, MlError, MulticlassGradientBoostingClassifier,
-    MulticlassLogisticRegression, RandomForestClassifier, RandomForestRegressor, RidgeRegression,
-    StratifiedKFold, cross_validate, sample_weights_by_class,
+    AdaBoostClassifier, BernoulliNaiveBayes, ClassWeight, Dataset, DecisionTreeClassifier,
+    DecisionTreeRegressor, ElasticNetRegression, GaussianNaiveBayes, GradientBoostingClassifier,
+    GradientBoostingRegressor, LassoRegression, LinearRegression, LogisticRegression, MlError,
+    MulticlassGradientBoostingClassifier, MulticlassLogisticRegression, MultinomialNaiveBayes,
+    RandomForestClassifier, RandomForestRegressor, RidgeRegression, StratifiedKFold,
+    cross_validate, sample_weights_by_class,
 };
 use ndarray::{Array1, Array2, ArrayView1, Axis, array, concatenate};
 
@@ -171,6 +172,25 @@ fn deterministic_multiclass_classifiers() -> Vec<(&'static str, Fitter<usize>)> 
                 .unwrap()),
         ),
         (
+            "gaussian naive bayes",
+            fitter!(GaussianNaiveBayes::new(), |model| model
+                .predict_probabilities(query().view())
+                .unwrap()),
+        ),
+        (
+            "multinomial naive bayes",
+            fitter!(MultinomialNaiveBayes::new(), |model| model
+                .predict_probabilities(query().view())
+                .unwrap()),
+        ),
+        (
+            "bernoulli naive bayes",
+            fitter!(
+                BernoulliNaiveBayes::new().with_binarize(Some(2.0)),
+                |model| model.predict_probabilities(query().view()).unwrap()
+            ),
+        ),
+        (
             "multiclass boosted classifier",
             fitter!(
                 MulticlassGradientBoostingClassifier::new()
@@ -295,7 +315,13 @@ fn zero_weights_match_absent_rows() {
 #[test]
 fn only_relative_weights_matter_without_a_penalty() {
     let scaled = weights() * 1.0e-9;
-    let penalized = ["ridge", "logistic", "multiclass logistic"];
+    let penalized = [
+        "ridge",
+        "logistic",
+        "multiclass logistic",
+        "multinomial naive bayes",
+        "bernoulli naive bayes",
+    ];
     let check_scale = |name: &str, small: &[f64], original: &[f64]| {
         if !penalized.contains(&name) {
             assert_close(name, small, original, 1.0e-7);
@@ -551,6 +577,52 @@ fn weighted_boosting_matches_sklearn() {
         expected.as_flattened(),
         1.0e-8,
     );
+}
+
+#[test]
+fn weighted_naive_bayes_matches_sklearn() {
+    for (name, expected) in [
+        (
+            "gaussian naive bayes",
+            [
+                [0.058_980_663_308, 0.926_182_183_260, 0.014_837_153_432],
+                [0.000_000_169_043, 0.786_769_325_130, 0.213_230_505_827],
+                [0.000_000_000_002, 0.795_302_408_023, 0.204_697_591_975],
+                [0.0, 0.882_409_012_447, 0.117_590_987_553],
+            ],
+        ),
+        (
+            "multinomial naive bayes",
+            [
+                [0.214_578_230_343, 0.617_159_183_155, 0.168_262_586_502],
+                [0.214_755_899_362, 0.616_915_279_774, 0.168_328_820_864],
+                [0.191_745_626_558, 0.664_297_083_517, 0.143_957_289_924],
+                [0.195_733_572_644, 0.656_331_369_609, 0.147_935_057_748],
+            ],
+        ),
+        (
+            "bernoulli naive bayes",
+            [
+                [0.635_007_002_607, 0.289_464_000_485, 0.075_528_996_908],
+                [0.033_805_611_735, 0.754_779_343_791, 0.211_415_044_474],
+                [0.144_022_337_342, 0.720_158_827_858, 0.135_818_834_800],
+                [0.033_805_611_735, 0.754_779_343_791, 0.211_415_044_474],
+            ],
+        ),
+    ] {
+        let (_name, fit) = deterministic_multiclass_classifiers()
+            .into_iter()
+            .find(|(candidate, _fit)| *candidate == name)
+            .unwrap();
+        // scikit-learn bases Gaussian variance smoothing on the unweighted
+        // variance, which moves results by about the smoothing factor, 1e-9.
+        assert_close(
+            name,
+            &fit(&multiclass(), Some(weights().view())),
+            expected.as_flattened(),
+            1.0e-8,
+        );
+    }
 }
 
 #[test]
