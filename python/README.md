@@ -1,6 +1,6 @@
-# machlearn (Python bindings)
+# mach_learn
 
-PyO3 bindings for the [MachLearn](../README.md) Rust machine-learning
+Python (PyO3) bindings for the [MachLearn](https://github.com/mach-learn/machlearn) Rust machine-learning
 library. This is still a **starter binding**, not the full public API. It
 currently exposes:
 
@@ -88,8 +88,24 @@ Requires a Python virtualenv (or conda environment) active, and
 ```bash
 cd python
 maturin develop --release
-python3 -c "import machlearn; print(machlearn.LinearRegression())"
+python3 -c "import mach_learn; print(mach_learn.LinearRegression())"
 ```
+
+## Building distributable packages
+
+```bash
+cd python
+maturin build --release --sdist --out dist
+```
+
+This writes a wheel and a source distribution to `python/dist/`. The wheel
+uses Python's stable ABI (`abi3`), so one wheel per platform covers CPython
+3.9 and later. The package version comes from `python/Cargo.toml`, and the PyPI
+description from `python/PACKAGE.md`.
+
+CI (`.github/workflows/python-wheels.yml`) builds and tests wheels for Linux
+(x86_64, aarch64), macOS (Intel, Apple Silicon) and Windows (x64). Download
+them from the run's `mach_learn-dist` artifact; nothing is published.
 
 ## Tests
 
@@ -118,15 +134,15 @@ actually importable module.
 
 ```python
 import numpy as np
-import machlearn
+import mach_learn
 
-dataset = machlearn.Dataset(
+dataset = mach_learn.Dataset(
     np.array([[1.0], [2.0], [3.0], [4.0]]),
     np.array([10.0, 20.0, 30.0, 40.0]),
 )
-train, test = machlearn.train_test_split(dataset, 0.25, seed=7)
+train, test = mach_learn.train_test_split(dataset, 0.25, seed=7)
 
-model = machlearn.LinearRegression()
+model = mach_learn.LinearRegression()
 model.fit(train)
 print(model.predict(test.records))
 ```
@@ -135,36 +151,36 @@ print(model.predict(test.records))
 
 ```python
 import numpy as np
-import machlearn
+import mach_learn
 
 records = np.array([[0.1, 1.0], [0.2, 1.1], [5.0, 6.0], [5.2, 6.3]])
 targets = np.array([0, 0, 1, 1], dtype=np.int64)
 
-scaler = machlearn.StandardScaler()
+scaler = mach_learn.StandardScaler()
 scaled = scaler.fit_transform(records)
 
-model = machlearn.LogisticRegression()
+model = mach_learn.LogisticRegression()
 model.fit(scaled, targets)
 predictions = model.predict(scaled)
 
-print("accuracy:", machlearn.accuracy_score(targets, predictions))
+print("accuracy:", mach_learn.accuracy_score(targets, predictions))
 ```
 
 ## Example: manual cross-validation with KFold
 
 ```python
 import numpy as np
-import machlearn
+import mach_learn
 
 records = np.arange(9.0).reshape(9, 1)
 targets = records.flatten() * 2 + 1
 
 scores = []
-for train_idx, test_idx in machlearn.KFold(n_splits=3, shuffle=True, seed=7).split(9):
-    model = machlearn.LinearRegression()
-    model.fit(machlearn.Dataset(records[train_idx], targets[train_idx]))
+for train_idx, test_idx in mach_learn.KFold(n_splits=3, shuffle=True, seed=7).split(9):
+    model = mach_learn.LinearRegression()
+    model.fit(mach_learn.Dataset(records[train_idx], targets[train_idx]))
     predictions = model.predict(records[test_idx])
-    scores.append(machlearn.r2_score(targets[test_idx], predictions))
+    scores.append(mach_learn.r2_score(targets[test_idx], predictions))
 
 print("per-fold R2:", scores)
 ```
