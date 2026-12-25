@@ -199,6 +199,8 @@ impl<Label> FittedGaussianNaiveBayes<Label> {
     ///
     /// Returns an error when features are empty, non-finite, have the wrong
     /// column count, or produce a non-finite score.
+    // `0.5 * (a + b)` is the Gaussian log-density, not a midpoint of two values.
+    #[allow(clippy::manual_midpoint)]
     pub fn decision_function(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>> {
         validate_features(records)?;
         validate_feature_count(records.ncols(), self.n_features())?;

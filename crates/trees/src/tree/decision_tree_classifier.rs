@@ -5,8 +5,8 @@
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::tree::common::{
-    GrowthLimits, Node, build_tree, feature_importances, gini_impurity, leaf_probabilities,
-    validate_min_samples_leaf, validate_min_samples_split,
+    GiniCriterion, GrowthLimits, Node, build_tree, feature_importances, validate_min_samples_leaf,
+    validate_min_samples_split,
 };
 use machlearn_core::core::{
     Dataset, Fit, Predict, Result, validate_feature_count, validate_features,
@@ -153,8 +153,11 @@ impl DecisionTreeClassifier {
                 .map(|label| classes.binary_search(label).unwrap_or(0)),
         );
 
-        let impurity = |rows: &[usize]| gini_impurity(&encoded, n_classes, weights, rows);
-        let make_leaf = |rows: &[usize]| leaf_probabilities(&encoded, n_classes, weights, rows);
+        let criterion = GiniCriterion {
+            encoded: &encoded,
+            n_classes,
+            weights,
+        };
         let limits = GrowthLimits {
             max_depth: self.max_depth,
             min_samples_split: self.min_samples_split,
@@ -167,9 +170,7 @@ impl DecisionTreeClassifier {
             rows,
             0,
             &limits,
-            weights,
-            &impurity,
-            &make_leaf,
+            &criterion,
             &mut feature_sampler,
         );
 
