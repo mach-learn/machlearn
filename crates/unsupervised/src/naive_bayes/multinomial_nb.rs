@@ -2,11 +2,12 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2, Axis};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
 
-use crate::naive_bayes::common::{validate_alpha, validate_non_negative_features};
+use crate::naive_bayes::common::{validate_alpha, validate_non_negative_features, weight_rows};
 use machlearn_core::core::{
     Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_ALPHA: f64 = 1.0;
@@ -91,6 +92,42 @@ impl MultinomialNaiveBayes {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Weights add up to the counts that `alpha` smooths, so scaling every
+    /// weight changes how strong the smoothing is. Rows with a weight of zero
+    /// are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedMultinomialNaiveBayes<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedMultinomialNaiveBayes<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_alpha(self.alpha)?;
         validate_features(dataset.records())?;
         validate_non_negative_features(dataset.records())?;
@@ -98,8 +135,7 @@ impl MultinomialNaiveBayes {
         let classes = sorted_classes(dataset);
         let n_classes = classes.len();
         let n_features = dataset.n_features();
-        #[allow(clippy::cast_precision_loss)]
-        let total_samples = dataset.n_samples() as f64;
+        let total_weight = weights.sum();
         #[allow(clippy::cast_precision_loss)]
         let uniform_log_prior = -(n_classes as f64).ln();
 
@@ -113,9 +149,10 @@ impl MultinomialNaiveBayes {
                 .enumerate()
                 .filter_map(|(row_index, label)| (label == class).then_some(row_index))
                 .collect();
-            #[allow(clippy::cast_precision_loss)]
-            let class_count = rows.len() as f64;
-            let class_records = dataset.records().select(Axis(0), &rows);
+            let class_weights = weights.select(Axis(0), &rows);
+            let class_weight = class_weights.sum();
+            let class_records =
+                weight_rows(dataset.records().select(Axis(0), &rows), &class_weights);
 
             let feature_counts: Array1<f64> = class_records.sum_axis(Axis(0));
             let total_feature_count = feature_counts.sum();
@@ -127,7 +164,7 @@ impl MultinomialNaiveBayes {
             }
 
             class_log_prior[class_index] = if self.fit_prior {
-                (class_count / total_samples).ln()
+                (class_weight / total_weight).ln()
             } else {
                 uniform_log_prior
             };

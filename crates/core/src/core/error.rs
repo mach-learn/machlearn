@@ -439,10 +439,10 @@ pub enum MlError {
     #[error("at least one point (training size or parameter value) is required")]
     EmptyCurvePoints,
 
-    /// The number of sample weights differs from the number of training rows.
+    /// The number of sample weights differs from the number of rows.
     #[error("expected {expected} sample weights, but received {actual}")]
     MismatchedSampleWeightCount {
-        /// Number of training rows.
+        /// Number of rows.
         expected: usize,
         /// Number of weights supplied.
         actual: usize,

@@ -309,3 +309,63 @@ def test_multiclass_gradient_boosting_accepts_weights():
     assert model.predict(np.array([[1.0]]))[0] == 1
     model.fit(records, targets, sample_weight=np.where(targets == 2, 5.0, 1.0))
     assert model.predict(np.array([[1.0]]))[0] == 2
+
+
+@pytest.mark.parametrize(
+    "make_model",
+    [
+        lambda: machlearn.GaussianNaiveBayes(),
+        lambda: machlearn.MultinomialNaiveBayes(),
+        lambda: machlearn.BernoulliNaiveBayes(binarize=2.0),
+    ],
+)
+def test_naive_bayes_accepts_sample_weight(make_model):
+    weights = np.array([1.0, 2.0, 1.0, 1.0, 3.0, 1.0])
+    repeats = weights.astype(int)
+    weighted, repeated = make_model(), make_model()
+    weighted.fit(CLF_RECORDS, CLF_TARGETS, sample_weight=weights)
+    repeated.fit(
+        np.repeat(CLF_RECORDS, repeats, axis=0), np.repeat(CLF_TARGETS, repeats)
+    )
+    np.testing.assert_allclose(
+        weighted.predict_proba(CLF_RECORDS), repeated.predict_proba(CLF_RECORDS)
+    )
+    with pytest.raises(ValueError):
+        weighted.fit(CLF_RECORDS, CLF_TARGETS, sample_weight=np.ones(2))
+
+
+def test_metrics_accept_sample_weight():
+    weights = np.array([1.0, 2.0, 1.0, 4.0])
+    repeats = weights.astype(int)
+    actual = np.array([0, 0, 1, 1], dtype=np.int64)
+    predicted = np.array([0, 1, 1, 0], dtype=np.int64)
+    scores = np.array([0.1, 0.6, 0.7, 0.4])
+    values = np.array([1.0, 2.0, 4.0, 3.0])
+    estimates = np.array([1.5, 2.0, 3.0, 5.0])
+
+    def check(metric, left, right, *rest):
+        expected = metric(np.repeat(left, repeats), np.repeat(right, repeats), *rest)
+        weighted = metric(left, right, *rest, sample_weight=weights)
+        np.testing.assert_allclose(weighted, expected)
+        assert weighted != metric(left, right, *rest)
+        with pytest.raises(ValueError):
+            metric(left, right, *rest, sample_weight=np.ones(3))
+
+    for metric in (
+        machlearn.accuracy_score,
+        machlearn.precision_score,
+        machlearn.recall_score,
+        machlearn.f1_score,
+    ):
+        check(metric, actual, predicted)
+    check(machlearn.mean_squared_error, values, estimates)
+    check(machlearn.r2_score, values, estimates)
+    check(machlearn.roc_auc_score, actual, scores, 1)
+
+    counts, classes = machlearn.confusion_matrix(
+        actual, predicted, sample_weight=weights
+    )
+    np.testing.assert_array_equal(counts, [[1.0, 2.0], [4.0, 1.0]])
+    np.testing.assert_array_equal(classes, [0, 1])
+    assert counts.dtype == np.float64
+    assert machlearn.confusion_matrix(actual, predicted)[0].dtype == np.int64
