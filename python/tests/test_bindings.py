@@ -5,6 +5,9 @@ These exercise the compiled extension (install it first with
 class/function so the bindings don't silently rot as the Rust API evolves.
 """
 
+import ast
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -369,3 +372,175 @@ def test_metrics_accept_sample_weight():
     np.testing.assert_array_equal(classes, [0, 1])
     assert counts.dtype == np.float64
     assert mach_learn.confusion_matrix(actual, predicted)[0].dtype == np.int64
+
+
+MULTI_RECORDS = np.array(
+    [[0.0, 0.1], [0.2, 0.0], [5.0, 0.2], [5.1, 0.0], [0.1, 5.0], [0.0, 5.2]]
+)
+MULTI_TARGETS = np.array([3, 3, 5, 5, 9, 9], dtype=np.int64)
+
+
+def test_multiclass_logistic_regression():
+    model = mach_learn.MulticlassLogisticRegression(alpha=0.1)
+    with pytest.raises(RuntimeError):
+        model.predict(MULTI_RECORDS)
+    model.fit(MULTI_RECORDS, MULTI_TARGETS)
+    np.testing.assert_array_equal(model.predict(MULTI_RECORDS), MULTI_TARGETS)
+    np.testing.assert_array_equal(model.classes, [3, 5, 9])
+    probabilities = model.predict_proba(MULTI_RECORDS)
+    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+
+    # Each class's probability is its own sigmoid, normalized over classes.
+    scores = MULTI_RECORDS @ model.coefficients.T + model.intercepts
+    sigmoid = 1 / (1 + np.exp(-scores))
+    np.testing.assert_allclose(
+        probabilities, sigmoid / sigmoid.sum(axis=1, keepdims=True)
+    )
+
+    weights = np.array([1.0, 2.0, 1.0, 1.0, 3.0, 1.0])
+    repeats = weights.astype(int)
+    weighted = mach_learn.MulticlassLogisticRegression()
+    weighted.fit(MULTI_RECORDS, MULTI_TARGETS, sample_weight=weights)
+    repeated = mach_learn.MulticlassLogisticRegression()
+    repeated.fit(
+        np.repeat(MULTI_RECORDS, repeats, axis=0), np.repeat(MULTI_TARGETS, repeats)
+    )
+    np.testing.assert_allclose(
+        weighted.coefficients, repeated.coefficients, rtol=1e-5, atol=1e-7
+    )
+    balanced = mach_learn.MulticlassLogisticRegression(class_weight="balanced")
+    balanced.fit(MULTI_RECORDS[1:], MULTI_TARGETS[1:])
+    with pytest.raises(ValueError):
+        mach_learn.MulticlassLogisticRegression(alpha=-1.0)
+
+
+def test_min_max_scaler():
+    scaler = mach_learn.MinMaxScaler(feature_range=(-1.0, 1.0))
+    with pytest.raises(RuntimeError):
+        scaler.transform(REG_RECORDS)
+    scaled = scaler.fit_transform(REG_RECORDS)
+    low, high = REG_RECORDS.min(axis=0), REG_RECORDS.max(axis=0)
+    np.testing.assert_allclose(scaled, 2 * (REG_RECORDS - low) / (high - low) - 1)
+    np.testing.assert_allclose(scaler.inverse_transform(scaled), REG_RECORDS)
+    np.testing.assert_allclose(scaler.data_min, low)
+    np.testing.assert_allclose(scaler.data_max, high)
+    with pytest.raises(ValueError):
+        mach_learn.MinMaxScaler(feature_range=(1.0, 0.0))
+
+
+def test_variance_threshold():
+    records = np.array([[1.0, 0.0, 2.0], [1.0, 0.1, 4.0], [1.0, 0.2, 9.0]])
+    selector = mach_learn.VarianceThreshold()
+    np.testing.assert_allclose(selector.fit_transform(records), records[:, 1:])
+    np.testing.assert_array_equal(selector.selected_indices, [1, 2])
+    np.testing.assert_allclose(selector.variances, records.var(axis=0), atol=1e-12)
+    stricter = mach_learn.VarianceThreshold(threshold=1.0)
+    np.testing.assert_allclose(stricter.fit_transform(records), records[:, 2:])
+
+
+def test_select_k_best():
+    records = np.array(
+        [[0.3, 1.0], [0.1, 1.2], [0.2, 0.9], [0.2, 5.0], [0.3, 5.3], [0.1, 4.9]]
+    )
+    labels = np.array([0, 0, 0, 1, 1, 1], dtype=np.int64)
+    selector = mach_learn.SelectKBest(1)
+    np.testing.assert_allclose(selector.fit_transform(records, labels), records[:, 1:])
+    np.testing.assert_array_equal(selector.selected_indices, [1])
+    np.testing.assert_allclose(selector.scores, mach_learn.f_classif(records, labels))
+
+    values = 2 * records[:, 0] + 0.01 * records[:, 1]
+    regression = mach_learn.SelectKBest(1, score_func="f_regression")
+    regression.fit(records, values)
+    np.testing.assert_array_equal(regression.selected_indices, [0])
+    np.testing.assert_allclose(
+        regression.scores, mach_learn.f_regression(records, values)
+    )
+    with pytest.raises(ValueError, match="score_func"):
+        mach_learn.SelectKBest(1, score_func="chi2")
+    with pytest.raises(TypeError):
+        selector.fit(records, values)
+
+
+@pytest.mark.parametrize("weights", [None, np.array([1.0, 2.0, 1.0, 4.0])])
+def test_additional_metrics(weights):
+    average_weights = np.ones(4) if weights is None else weights
+    actual = np.array([1.0, 2.0, 4.0, 3.0])
+    predicted = np.array([1.5, 2.0, 3.0, 5.0])
+    errors = actual - predicted
+    np.testing.assert_allclose(
+        mach_learn.root_mean_squared_error(actual, predicted, sample_weight=weights),
+        np.sqrt(np.average(errors**2, weights=average_weights)),
+    )
+    np.testing.assert_allclose(
+        mach_learn.mean_absolute_error(actual, predicted, sample_weight=weights),
+        np.average(np.abs(errors), weights=average_weights),
+    )
+
+    labels = np.array([0, 1, 1, 0], dtype=np.int64)
+    positive = np.array([0.2, 0.6, 0.9, 0.7])
+    chosen = np.where(labels == 1, positive, 1 - positive)
+    log_loss = np.average(-np.log(chosen), weights=average_weights)
+    np.testing.assert_allclose(
+        mach_learn.binary_log_loss(labels, positive, 1, sample_weight=weights),
+        log_loss,
+    )
+    both = np.column_stack([1 - positive, positive])
+    classes = np.array([0, 1], dtype=np.int64)
+    np.testing.assert_allclose(
+        mach_learn.multiclass_log_loss(labels, both, classes, sample_weight=weights),
+        log_loss,
+    )
+
+    three = np.array([3, 5, 9, 5], dtype=np.int64)
+    probabilities = np.array(
+        [[0.6, 0.3, 0.1], [0.5, 0.3, 0.2], [0.1, 0.2, 0.7], [0.3, 0.4, 0.3]]
+    )
+    one_vs_rest = [
+        mach_learn.roc_auc_score(
+            (three == label).astype(np.int64),
+            probabilities[:, column],
+            1,
+            sample_weight=weights,
+        )
+        for column, label in enumerate([3, 5, 9])
+    ]
+    np.testing.assert_allclose(
+        mach_learn.roc_auc_score_ovr(
+            three,
+            probabilities,
+            np.array([3, 5, 9], dtype=np.int64),
+            sample_weight=weights,
+        ),
+        np.mean(one_vs_rest),
+    )
+
+
+def test_classification_report():
+    actual = np.array([0, 0, 1, 1, 2], dtype=np.int64)
+    predicted = np.array([0, 1, 1, 1, 0], dtype=np.int64)
+    report = mach_learn.classification_report(actual, predicted)
+    np.testing.assert_array_equal(report.classes, [0, 1, 2])
+    np.testing.assert_allclose(report.precision, [1 / 2, 2 / 3, 0])
+    np.testing.assert_allclose(report.recall, [1 / 2, 1, 0])
+    np.testing.assert_allclose(report.f1, [1 / 2, 4 / 5, 0])
+    np.testing.assert_array_equal(report.support, [2, 2, 1])
+    assert report.support.dtype == np.int64
+    assert report.accuracy == pytest.approx(3 / 5)
+
+    weights = np.array([1.0, 2.0, 1.0, 1.0, 0.5])
+    weighted = mach_learn.classification_report(
+        actual, predicted, sample_weight=weights
+    )
+    np.testing.assert_allclose(weighted.support, [3.0, 2.0, 0.5])
+    np.testing.assert_allclose(weighted.recall, [1 / 3, 1, 0])
+
+
+def test_stubs_cover_every_public_name():
+    stub = Path(mach_learn.__file__).with_name("__init__.pyi").read_text()
+    names = {
+        node.name
+        for node in ast.parse(stub).body
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+        and not node.name.startswith("_")
+    }
+    assert names == set(mach_learn.__all__)

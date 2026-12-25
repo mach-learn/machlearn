@@ -198,20 +198,17 @@ Status markers:
       Verified end-to-end with `maturin develop` + a Python smoke script,
       including a full manual cross-validation loop combining `KFold` with
       `LinearRegression`.
-- [ ] `cross_validate`/`grid_search`/`randomized_search`/
-      `permutation_importance`/`learning_curve`/`validation_curve` remain
-      unbound: each is generic in Rust over an `Estimator: Fit` type
-      parameter plus a scorer closure, resolved at compile time, so there is
-      no single monomorphic function to bind the way every other estimator
-      was. Binding these needs either one wrapper per already-bound
-      estimator type, or a callback layer accepting Python callables
-      (an estimator factory returning an already-bound PyO3 class, plus a
-      scorer function) that calls back into Python per fold — a real design
-      change, not a mechanical continuation of the per-type template used
-      for everything else. A manual `KFold` + per-fold `fit`/`predict` loop
-      (see `python/README.md`) covers the same ground today. With this, every
-      other public estimator, transformer, and metric in the Rust crate has
-      a PyO3 binding.
+- [x] Extend the PyO3 bindings to `MulticlassLogisticRegression`,
+      `MinMaxScaler`, `VarianceThreshold`, `SelectKBest`, `Pipeline`, and the
+      remaining metrics (log loss, RMSE, MAE, one-vs-rest ROC AUC, and the
+      classification report).
+- [x] Bind `cross_validate`/`grid_search`/`randomized_search`/
+      `permutation_importance`/`learning_curve`/`validation_curve` through a
+      callback layer (`python/src/callback.rs`): one adapter implements the
+      Rust `Fit`/`FitWeighted`/`Predict` traits for any Python estimator, so
+      folds, ranking, and validation stay in Rust.
+- [ ] Bind the remaining estimator options and outputs: forest seeds, leaf
+      sizes, solver tolerances, metric averaging, and feature importances.
 - [x] Add a dedicated Python + maturin CI job: `.github/workflows/python.yml`
       (separate from `rust.yml` since `python/` isn't a workspace member),
       running `cargo fmt --check`/`clippy -D warnings` for the binding

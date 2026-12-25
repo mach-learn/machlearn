@@ -3,8 +3,7 @@
 Published on PyPI as `machlearn-rs` and imported as `mach_learn`.
 
 Python (PyO3) bindings for the [MachLearn](https://github.com/mach-learn/machlearn) Rust machine-learning
-library. This is still a **starter binding**, not the full public API. It
-currently exposes:
+library. It exposes:
 
 - `Dataset`, `train_test_split`
 - `LinearRegression`, `KMeans` (the original starter pair: one regression,
@@ -28,6 +27,8 @@ currently exposes:
   and `AdaBoostClassifier` (raw-array-based, binary, like
   `LogisticRegression`), and `MulticlassGradientBoostingClassifier` (three or
   more classes, with a numpy `.classes` array like `GaussianNaiveBayes`)
+- `MulticlassLogisticRegression` (one-vs-rest, three or more classes, with one
+  row of `.coefficients` and one of `.intercepts` per class)
 - `DBSCAN` (no `predict` for new points — only `.labels()` for the fitted
   rows, with noise encoded as `-1`), `GaussianMixture`, and `PCA`
 - `MultinomialNaiveBayes` and `BernoulliNaiveBayes` (same multi-class,
@@ -39,20 +40,22 @@ currently exposes:
   numpy array: labels are categorical values, not features, and
   `Vec<String>` converts directly from `list[str]` without needing numpy's
   less ergonomic string-array support.
+- `MinMaxScaler`, and the feature selectors `VarianceThreshold` and
+  `SelectKBest` (`score_func` is `"f_classif"` or `"f_regression"`, which are
+  also available as functions)
+- `Pipeline(steps, estimator=None)` — transformers applied in order, then an
+  optional estimator (see the example below)
 - `precision_score`, `recall_score`, `f1_score`, `roc_auc_score`, and
   `confusion_matrix` (returns `(counts, classes)` rather than a wrapper
   class)
+- `root_mean_squared_error`, `mean_absolute_error`, `binary_log_loss`,
+  `multiclass_log_loss`, `roc_auc_score_ovr`, and `classification_report`
+  (per-class arrays, plus `.accuracy`)
 - `KFold`/`StratifiedKFold` — `.split(...)` returns
-  `[(train_indices, test_indices), ...]`; combine with any bound estimator
-  by indexing your own arrays per fold (see the example below). This is as
-  far as model-selection binding goes in this phase:
-  `cross_validate`/`grid_search`/`randomized_search`/`permutation_importance`
-  are generic in Rust over an `Estimator: Fit` type parameter plus a scorer
-  closure, resolved at compile time — there's no monomorphic function to
-  bind without either one wrapper per already-bound estimator type, or a
-  callback layer that calls back into Python per fold. Left for a future
-  phase; the manual `KFold` + per-fold `fit`/`predict` loop below covers the
-  same ground today.
+  `[(train_indices, test_indices), ...]`
+- `cross_validate`, `grid_search`, `randomized_search`, `learning_curve`,
+  `validation_curve`, and `permutation_importance` (see
+  [Model selection](#model-selection))
 
 The linear, tree, forest, boosting, and Naive Bayes estimators accept
 scikit-learn's `sample_weight` argument in `fit`, and every metric accepts it
@@ -67,12 +70,36 @@ order), which `f64` — the label type `Dataset` is bound to here — does not
 implement (`NaN` breaks a total order). Integer labels sidestep that
 without introducing a second public `Dataset` type in this phase.
 
-Every estimator, preprocessing transformer, and metric in the Rust crate is
-now bound, following the template established above. The one deliberate gap
-is the higher-order model-selection functions noted above
-(`cross_validate`/`grid_search`/`randomized_search`/`permutation_importance`),
-which need a different design (see above) rather than the per-type template
-every other binding followed.
+Every estimator, transformer, metric, and model-selection function in the Rust
+crate is bound, but not every option: tree and forest seeds and leaf sizes,
+iterative solver tolerances, and the averaging mode of precision, recall, and
+F1 still use the Rust defaults. Feature importances, model saving, and CSV and
+Arrow loading are not available from Python either.
+
+## Model selection
+
+These functions run the Rust implementation, which calls back into Python to
+train and score each model:
+
+- The **estimator factory** is any callable that returns a new, untrained
+  estimator, so a class works as it is. Search functions and
+  `validation_curve` call it with the parameters as keyword arguments.
+- The **targets** decide how an estimator is trained. Integer targets call
+  `fit(records, targets)`, as the classifiers here expect. Float targets call
+  `fit(Dataset(records, targets))`, as the regressors do. Your own classes work
+  too if they follow the same convention.
+- `cv` is a `KFold` or `StratifiedKFold` object.
+- The **scorer** is called with `(actual, predicted)`, so most metrics here
+  work directly. It receives predictions, not probabilities, so log loss and
+  ROC AUC cannot be used.
+- `maximize` has no default, because the wrong direction would silently pick
+  the worst model. Use `maximize=False` for errors and losses.
+- With `sample_weight`, both `fit` and the scorer also receive a
+  `sample_weight` keyword argument. The two curve functions and
+  `permutation_importance` don't support weights.
+
+Models are trained one at a time, and an exception raised by an estimator or a
+scorer reaches you unchanged.
 
 This crate is deliberately **not** a member of the main Cargo workspace at
 the repository root (see the `exclude` entry in the root `Cargo.toml`):
@@ -111,8 +138,8 @@ them from the run's `machlearn-rs-dist` artifact; nothing is published.
 
 ## Tests
 
-`tests/test_bindings.py` (pytest) exercises every bound class/function end to
-end against the compiled extension — install it with `maturin develop`
+The pytest suite in `tests/` exercises every bound class/function end to end
+against the compiled extension — install it with `maturin develop`
 first, then:
 
 ```bash
@@ -167,6 +194,38 @@ predictions = model.predict(scaled)
 
 print("accuracy:", mach_learn.accuracy_score(targets, predictions))
 ```
+
+## Example: pipeline and grid search
+
+```python
+import numpy as np
+import mach_learn
+
+rng = np.random.default_rng(0)
+records = rng.normal(size=(60, 3))
+targets = records @ np.array([2.0, -1.0, 0.0]) + rng.normal(scale=0.3, size=60)
+
+
+def make_model(alpha):
+    return mach_learn.Pipeline(
+        [mach_learn.StandardScaler()], mach_learn.RidgeRegression(alpha)
+    )
+
+
+result = mach_learn.grid_search(
+    make_model,
+    {"alpha": [0.01, 1.0, 100.0]},
+    records,
+    targets,
+    mach_learn.KFold(5, shuffle=True, seed=7),
+    mach_learn.r2_score,
+    maximize=True,
+)
+print(result.best.params, result.best.mean_score)
+```
+
+The scaler is trained again inside every fold, so nothing is learned from the
+test rows.
 
 ## Example: manual cross-validation with KFold
 

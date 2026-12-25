@@ -7,8 +7,8 @@ the Python bindings for [MachLearn](https://github.com/mach-learn/machlearn).
 > it is not recommended for production use.
 
 It includes linear models, decision trees, random forests, boosting, nearest
-neighbors, naive Bayes, clustering, PCA, preprocessing, metrics, and K-fold
-splitting.
+neighbors, naive Bayes, clustering, PCA, preprocessing, pipelines, metrics,
+cross-validation, and hyperparameter search.
 
 ## Install
 

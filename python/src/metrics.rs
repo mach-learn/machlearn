@@ -1,4 +1,4 @@
-use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1};
+use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
 use crate::error::to_py_err;
@@ -175,4 +175,184 @@ pub fn confusion_matrix<'py>(
     };
     let classes = ndarray::Array1::from_vec(classes);
     Ok((counts, classes.into_pyarray(py)))
+}
+
+/// Square root of the mean squared error, in the units of the targets.
+#[pyfunction]
+#[pyo3(signature = (actual, predicted, sample_weight=None))]
+pub fn root_mean_squared_error(
+    actual: PyReadonlyArray1<'_, f64>,
+    predicted: PyReadonlyArray1<'_, f64>,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<f64> {
+    let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    match sample_weight {
+        Some(weights) => {
+            machlearn::root_mean_squared_error_with_weights(actual, predicted, weights.as_array())
+        }
+        None => machlearn::root_mean_squared_error(actual, predicted),
+    }
+    .map_err(to_py_err)
+}
+
+/// Mean absolute error between actual and predicted continuous targets.
+#[pyfunction]
+#[pyo3(signature = (actual, predicted, sample_weight=None))]
+pub fn mean_absolute_error(
+    actual: PyReadonlyArray1<'_, f64>,
+    predicted: PyReadonlyArray1<'_, f64>,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<f64> {
+    let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    match sample_weight {
+        Some(weights) => {
+            machlearn::mean_absolute_error_with_weights(actual, predicted, weights.as_array())
+        }
+        None => machlearn::mean_absolute_error(actual, predicted),
+    }
+    .map_err(to_py_err)
+}
+
+/// Log loss of positive-class probabilities for binary classification.
+#[pyfunction]
+#[pyo3(signature = (actual, positive_probabilities, positive_label, sample_weight=None))]
+pub fn binary_log_loss(
+    actual: PyReadonlyArray1<'_, i64>,
+    positive_probabilities: PyReadonlyArray1<'_, f64>,
+    positive_label: i64,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<f64> {
+    let (actual, scores) = (actual.as_array(), positive_probabilities.as_array());
+    match sample_weight {
+        Some(weights) => machlearn::binary_log_loss_with_weights(
+            actual,
+            scores,
+            &positive_label,
+            weights.as_array(),
+        ),
+        None => machlearn::binary_log_loss(actual, scores, &positive_label),
+    }
+    .map_err(to_py_err)
+}
+
+/// Log loss of a probability matrix whose columns follow `classes`.
+#[pyfunction]
+#[pyo3(signature = (actual, probabilities, classes, sample_weight=None))]
+pub fn multiclass_log_loss(
+    actual: PyReadonlyArray1<'_, i64>,
+    probabilities: PyReadonlyArray2<'_, f64>,
+    classes: PyReadonlyArray1<'_, i64>,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<f64> {
+    let (actual, probabilities) = (actual.as_array(), probabilities.as_array());
+    let classes = classes.as_array().to_vec();
+    match sample_weight {
+        Some(weights) => machlearn::multiclass_log_loss_with_weights(
+            actual,
+            probabilities,
+            &classes,
+            weights.as_array(),
+        ),
+        None => machlearn::multiclass_log_loss(actual, probabilities, &classes),
+    }
+    .map_err(to_py_err)
+}
+
+/// Area under the ROC curve for a probability matrix whose columns follow
+/// `classes`: each class is scored against the rest, then averaged equally.
+#[pyfunction]
+#[pyo3(signature = (actual, probabilities, classes, sample_weight=None))]
+pub fn roc_auc_score_ovr(
+    actual: PyReadonlyArray1<'_, i64>,
+    probabilities: PyReadonlyArray2<'_, f64>,
+    classes: PyReadonlyArray1<'_, i64>,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<f64> {
+    let (actual, probabilities) = (actual.as_array(), probabilities.as_array());
+    let classes = classes.as_array().to_vec();
+    match sample_weight {
+        Some(weights) => machlearn::roc_auc_score_ovr_with_weights(
+            actual,
+            probabilities,
+            &classes,
+            weights.as_array(),
+        ),
+        None => machlearn::roc_auc_score_ovr(actual, probabilities, &classes),
+    }
+    .map_err(to_py_err)
+}
+
+/// Per-class precision, recall, F1 and support, plus overall accuracy.
+///
+/// Every array has one entry per class, in `classes` order.
+#[pyclass(name = "ClassificationReport", frozen)]
+pub struct PyClassificationReport {
+    #[pyo3(get)]
+    classes: Py<PyArray1<i64>>,
+    #[pyo3(get)]
+    precision: Py<PyArray1<f64>>,
+    #[pyo3(get)]
+    recall: Py<PyArray1<f64>>,
+    #[pyo3(get)]
+    f1: Py<PyArray1<f64>>,
+    #[pyo3(get)]
+    support: Py<PyAny>,
+    #[pyo3(get)]
+    accuracy: f64,
+}
+
+impl PyClassificationReport {
+    fn new<Support: Copy>(
+        py: Python<'_>,
+        report: &machlearn::ClassificationReport<i64, Support>,
+        support_to_py: impl Fn(Vec<Support>) -> Py<PyAny>,
+    ) -> Self {
+        let entries = report.entries();
+        let column = |value: fn(&machlearn::ClassMetrics<i64, Support>) -> f64| {
+            let values: Vec<f64> = entries.iter().map(value).collect();
+            values.into_pyarray(py).unbind()
+        };
+        let classes: Vec<i64> = entries.iter().map(|entry| *entry.label()).collect();
+        Self {
+            classes: classes.into_pyarray(py).unbind(),
+            precision: column(|entry| entry.precision()),
+            recall: column(|entry| entry.recall()),
+            f1: column(|entry| entry.f1()),
+            support: support_to_py(entries.iter().map(|entry| entry.support()).collect()),
+            accuracy: report.accuracy(),
+        }
+    }
+}
+
+/// Builds a per-class report. A metric with nothing to divide by is zero.
+///
+/// `support` holds integer row counts, or total weights when `sample_weight`
+/// is given.
+#[pyfunction]
+#[pyo3(signature = (actual, predicted, sample_weight=None))]
+pub fn classification_report(
+    py: Python<'_>,
+    actual: PyReadonlyArray1<'_, i64>,
+    predicted: PyReadonlyArray1<'_, i64>,
+    sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+) -> PyResult<PyClassificationReport> {
+    let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    if let Some(weights) = sample_weight {
+        let report = machlearn::classification_report_with_weights(
+            actual,
+            predicted,
+            weights.as_array(),
+            machlearn::ZeroDivision::Zero,
+        )
+        .map_err(to_py_err)?;
+        Ok(PyClassificationReport::new(py, &report, |support| {
+            support.into_pyarray(py).into_any().unbind()
+        }))
+    } else {
+        let report = machlearn::classification_report(actual, predicted).map_err(to_py_err)?;
+        Ok(PyClassificationReport::new(py, &report, |support| {
+            let support: Vec<i64> = support.into_iter().map(|count| count as i64).collect();
+            support.into_pyarray(py).into_any().unbind()
+        }))
+    }
 }
