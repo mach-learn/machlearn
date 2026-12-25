@@ -2,11 +2,12 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, Array2, ArrayView2};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::{
-        common::validate_n_estimators, gradient_boosting_regressor::validate_learning_rate,
+        common::{validate_n_estimators, with_unit_mean},
+        gradient_boosting_regressor::validate_learning_rate,
     },
     tree::{
         DecisionTreeRegressor, FittedDecisionTreeRegressor, validate_min_samples_leaf,
@@ -14,7 +15,8 @@ use crate::{
     },
 };
 use machlearn_core::core::{
-    Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    ClassWeight, Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 100;
@@ -47,6 +49,8 @@ pub struct GradientBoostingClassifier {
     max_depth: Option<usize>,
     min_samples_split: usize,
     min_samples_leaf: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for GradientBoostingClassifier {
@@ -57,6 +61,7 @@ impl Default for GradientBoostingClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -72,6 +77,7 @@ impl GradientBoostingClassifier {
             max_depth: DEFAULT_MAX_DEPTH,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -131,6 +137,23 @@ impl GradientBoostingClassifier {
         Ok(self)
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured number of boosting rounds.
     #[must_use]
     pub const fn n_estimators(self) -> usize {
@@ -180,6 +203,42 @@ impl GradientBoostingClassifier {
     where
         Label: Clone + Ord,
     {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Only relative weights matter. `min_samples_split` and
+    /// `min_samples_leaf` still count rows, not weight. Rows with a weight of
+    /// zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedGradientBoostingClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
+    ) -> Result<FittedGradientBoostingClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
         validate_n_estimators(self.n_estimators)?;
         validate_learning_rate(self.learning_rate)?;
         validate_min_samples_split(self.min_samples_split)?;
@@ -187,6 +246,10 @@ impl GradientBoostingClassifier {
         validate_features(dataset.records())?;
 
         let classes = sorted_binary_classes(dataset)?;
+        let weights = self.class_weight.apply(dataset.targets(), weights);
+        // Leaf Hessians are compared with an absolute threshold, so keep their
+        // scale independent of the scale of the weights.
+        let weights = with_unit_mean(weights);
         let encoded = Array1::from_iter(
             dataset
                 .targets()
@@ -194,9 +257,7 @@ impl GradientBoostingClassifier {
                 .map(|label| if label == &classes[1] { 1.0 } else { 0.0 }),
         );
 
-        #[allow(clippy::cast_precision_loss)]
-        let sample_count = dataset.n_samples() as f64;
-        let positive_fraction = encoded.sum() / sample_count;
+        let positive_fraction = (&encoded * &weights).sum() / weights.sum();
         let initial_score = (positive_fraction / (1.0 - positive_fraction)).ln();
 
         let tree_estimator = DecisionTreeRegressor::new()
@@ -210,8 +271,13 @@ impl GradientBoostingClassifier {
             let probabilities = scores.mapv(sigmoid);
             let residuals = &encoded - &probabilities;
             let hessians = probabilities.mapv(|probability| probability * (1.0 - probability));
-            let boosted_tree =
-                BoostedTree::fit(&tree_estimator, dataset.records(), &residuals, &hessians)?;
+            let boosted_tree = BoostedTree::fit(
+                &tree_estimator,
+                dataset.records(),
+                &residuals,
+                &hessians,
+                &weights,
+            )?;
             scores.scaled_add(
                 self.learning_rate,
                 &boosted_tree.predict(dataset.records())?,
@@ -263,17 +329,18 @@ impl BoostedTree {
         records: ArrayView2<'_, f64>,
         residuals: &Array1<f64>,
         hessians: &Array1<f64>,
+        weights: &Array1<f64>,
     ) -> Result<Self> {
         let residual_dataset = Dataset::new(records.to_owned(), residuals.clone())?;
-        let tree = tree_estimator.fit(&residual_dataset)?;
+        let tree = tree_estimator.fit_rows(&residual_dataset, weights.clone())?;
         let raw_predictions = tree.predict(records)?;
 
         let mut numerators: Vec<(u64, f64)> = Vec::new();
         let mut denominators: Vec<(u64, f64)> = Vec::new();
         for (index, raw_prediction) in raw_predictions.iter().enumerate() {
             let key = raw_prediction.to_bits();
-            accumulate(&mut numerators, key, residuals[index]);
-            accumulate(&mut denominators, key, hessians[index]);
+            accumulate(&mut numerators, key, weights[index] * residuals[index]);
+            accumulate(&mut denominators, key, weights[index] * hessians[index]);
         }
 
         let leaf_values = numerators

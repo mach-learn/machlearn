@@ -4,6 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
+use crate::weights::parse_class_weight;
 
 /// Gradient-boosted decision-tree regression.
 #[pyclass(name = "GradientBoostingRegressor")]
@@ -29,8 +30,17 @@ impl PyGradientBoostingRegressor {
     }
 
     /// Fits the ensemble to `dataset`.
-    fn fit(&mut self, dataset: &PyDataset) -> PyResult<()> {
-        self.fitted = Some(self.config.fit(&dataset.inner).map_err(to_py_err)?);
+    #[pyo3(signature = (dataset, sample_weight=None))]
+    fn fit(
+        &mut self,
+        dataset: &PyDataset,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset.inner, weights.as_array()),
+            None => self.config.fit(&dataset.inner),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -63,30 +73,42 @@ pub struct PyGradientBoostingClassifier {
 #[pymethods]
 impl PyGradientBoostingClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3)))]
-    fn new(n_estimators: usize, learning_rate: f64, max_depth: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None))]
+    fn new(
+        n_estimators: usize,
+        learning_rate: f64,
+        max_depth: Option<usize>,
+        class_weight: Option<&str>,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::GradientBoostingClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
-                .with_max_depth(max_depth),
+                .with_max_depth(max_depth)
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
         })
     }
 
     /// Fits the ensemble to `records` and integer `targets` (exactly two
     /// distinct values).
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -147,30 +169,42 @@ pub struct PyMulticlassGradientBoostingClassifier {
 #[pymethods]
 impl PyMulticlassGradientBoostingClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3)))]
-    fn new(n_estimators: usize, learning_rate: f64, max_depth: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None))]
+    fn new(
+        n_estimators: usize,
+        learning_rate: f64,
+        max_depth: Option<usize>,
+        class_weight: Option<&str>,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::MulticlassGradientBoostingClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
-                .with_max_depth(max_depth),
+                .with_max_depth(max_depth)
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
         })
     }
 
     /// Fits the ensemble to `records` and integer `targets` (at least
     /// three distinct values).
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 
@@ -230,29 +264,36 @@ pub struct PyAdaBoostClassifier {
 #[pymethods]
 impl PyAdaBoostClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=50, learning_rate=1.0))]
-    fn new(n_estimators: usize, learning_rate: f64) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=50, learning_rate=1.0, class_weight=None))]
+    fn new(n_estimators: usize, learning_rate: f64, class_weight: Option<&str>) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::AdaBoostClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_learning_rate(learning_rate)
-                .map_err(to_py_err)?,
+                .map_err(to_py_err)?
+                .with_class_weight(parse_class_weight(class_weight)?),
             fitted: None,
         })
     }
 
     /// Fits the ensemble to `records` and integer `targets` (exactly two
     /// distinct values).
+    #[pyo3(signature = (records, targets, sample_weight=None))]
     fn fit(
         &mut self,
         records: PyReadonlyArray2<'_, f64>,
         targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
         let dataset =
             machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
                 .map_err(to_py_err)?;
-        self.fitted = Some(self.config.fit(&dataset).map_err(to_py_err)?);
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
         Ok(())
     }
 

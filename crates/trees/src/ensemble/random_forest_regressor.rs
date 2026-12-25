@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, ArrayView2};
+use ndarray::{Array1, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::common::{
@@ -15,6 +15,7 @@ use crate::{
 };
 use machlearn_core::core::{
     Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 100;
@@ -173,6 +174,36 @@ impl RandomForestRegressor {
     /// sample count, or maximum feature count, when features are empty or
     /// non-finite, or when a target is non-finite.
     pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedRandomForestRegressor> {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Each tree draws a row for its bootstrap sample with probability
+    /// proportional to its weight. Rows with a weight of zero are ignored, as
+    /// if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedRandomForestRegressor> {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: Array1<f64>,
+    ) -> Result<FittedRandomForestRegressor> {
         validate_n_estimators(self.n_estimators)?;
         validate_min_samples_split(self.min_samples_split)?;
         validate_min_samples_leaf(self.min_samples_leaf)?;
@@ -186,9 +217,15 @@ impl RandomForestRegressor {
 
         let n_features = dataset.n_features();
         let targets = dataset.targets().to_owned();
-        let criterion = VarianceCriterion { targets: &targets };
+        // Weights act through the bootstrap draws, so drawn rows count equally.
+        let draw_weights = Array1::ones(targets.len());
+        let criterion = VarianceCriterion {
+            targets: &targets,
+            weights: draw_weights.view(),
+        };
         let trees = ForestPlan {
             records: dataset.records(),
+            weights: &weights,
             limits: GrowthLimits {
                 max_depth: self.max_depth,
                 min_samples_split: self.min_samples_split,
