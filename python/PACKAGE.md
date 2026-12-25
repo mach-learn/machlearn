@@ -1,4 +1,4 @@
-# mach_learn
+# machlearn-rs
 
 Classical machine learning for NumPy arrays, implemented in Rust. These are
 the Python bindings for [MachLearn](https://github.com/mach-learn/machlearn).
@@ -13,8 +13,10 @@ splitting.
 ## Install
 
 ```bash
-pip install mach_learn
+pip install machlearn-rs
 ```
+
+The package is imported as `mach_learn`.
 
 Requires Python 3.9 or later. Building from source also needs a Rust toolchain
 (1.85 or later).

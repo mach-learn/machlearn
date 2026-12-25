@@ -1,7 +1,7 @@
 name: Python wheels
 
-# Builds and tests the mach_learn distributions. It does not publish them:
-# download the "mach_learn-dist" artifact from the finished run.
+# Builds and tests the machlearn-rs distributions. It does not publish them:
+# download the "machlearn-rs-dist" artifact from the finished run.
 on:
   push:
     branches: [ "main" ]
@@ -118,6 +118,6 @@ jobs:
         run: pipx run twine check --strict dist/*
       - uses: actions/upload-artifact@v7
         with:
-          name: mach_learn-dist
+          name: machlearn-rs-dist
           path: dist/*
           if-no-files-found: error

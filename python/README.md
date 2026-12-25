@@ -1,5 +1,7 @@
 # mach_learn
 
+Published on PyPI as `machlearn-rs` and imported as `mach_learn`.
+
 Python (PyO3) bindings for the [MachLearn](https://github.com/mach-learn/machlearn) Rust machine-learning
 library. This is still a **starter binding**, not the full public API. It
 currently exposes:
@@ -105,7 +107,7 @@ description from `python/PACKAGE.md`.
 
 CI (`.github/workflows/python-wheels.yml`) builds and tests wheels for Linux
 (x86_64, aarch64), macOS (Intel, Apple Silicon) and Windows (x64). Download
-them from the run's `mach_learn-dist` artifact; nothing is published.
+them from the run's `machlearn-rs-dist` artifact; nothing is published.
 
 ## Tests
 
