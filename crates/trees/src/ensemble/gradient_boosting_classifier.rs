@@ -23,7 +23,7 @@ const DEFAULT_MAX_DEPTH: Option<usize> = Some(3);
 
 // A leaf whose samples all carry near-identical predicted probabilities has
 // a Hessian sum near zero; a Newton step there would divide by (near) zero.
-const MINIMUM_LEAF_HESSIAN: f64 = 1e-12;
+pub(super) const MINIMUM_LEAF_HESSIAN: f64 = 1e-12;
 
 /// Configures gradient-boosted decision-tree binary classification.
 ///
@@ -36,7 +36,9 @@ const MINIMUM_LEAF_HESSIAN: f64 = 1e-12;
 /// losses. That corrected tree output is added to the ensemble's decision
 /// score, scaled by `learning_rate`. Classes are stored in sorted order:
 /// the first is negative and the second positive, matching
-/// `LogisticRegression`.
+/// `LogisticRegression`. Use
+/// [`crate::ensemble::MulticlassGradientBoostingClassifier`] for three or more
+/// classes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GradientBoostingClassifier {

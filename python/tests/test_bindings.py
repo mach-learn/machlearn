@@ -82,6 +82,20 @@ def test_raw_array_classifiers_fit_predict(make_model):
     assert machlearn.accuracy_score(CLF_TARGETS, predictions) == 1.0
 
 
+def test_multiclass_gradient_boosting_classifier():
+    records = np.array([[0.0], [0.5], [1.0], [5.0], [5.5], [6.0], [10.0], [10.5], [11.0]])
+    targets = np.array([3, 3, 3, 7, 7, 7, 9, 9, 9], dtype=np.int64)
+    model = machlearn.MulticlassGradientBoostingClassifier(n_estimators=20, max_depth=2)
+    with pytest.raises(RuntimeError):
+        model.predict(records)
+    model.fit(records, targets)
+    np.testing.assert_array_equal(model.classes, [3, 7, 9])
+    np.testing.assert_array_equal(model.predict(records), targets)
+    proba = model.predict_proba(records)
+    assert proba.shape == (9, 3)
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+
+
 def test_bernoulli_naive_bayes():
     # Bernoulli NB binarizes features at a threshold before fitting; the
     # default threshold of 0.0 would binarize every value in CLF_RECORDS
