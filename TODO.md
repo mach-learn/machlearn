@@ -90,6 +90,7 @@ Status markers:
 - [x] Complete API documentation and runnable examples
 - [x] Define minimum-supported-Rust-version testing
 - [x] Publish the `0.1.0` release
+- [ ] Publish the `0.2.0` release (see `CHANGELOG.md`)
 
 ## 10. Regularized and additional linear models
 

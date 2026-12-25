@@ -89,7 +89,8 @@ cargo bench -- --baseline before
 
 The crate is published on [crates.io](https://crates.io/crates/machlearn), and
 the Python bindings on [PyPI](https://pypi.org/project/machlearn-rs/). The
-public API may still change between versions.
+public API may still change between versions. Changes in each release are
+listed in `CHANGELOG.md`.
 
 Development progress and pending milestones are maintained in `TODO.md`.
 

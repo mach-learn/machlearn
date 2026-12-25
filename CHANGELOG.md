@@ -1,0 +1,45 @@
+# Changelog
+
+Changes to the Rust crates. The Python package, `machlearn-rs`, has its own
+version number.
+
+## 0.2.0 (unreleased)
+
+### Added
+
+- Sample weights: `fit_weighted` on the linear, logistic, tree, forest,
+  boosting, and Naive Bayes estimators, and on `PipelineEstimator`.
+- Balanced class weights: `with_class_weight(ClassWeight::Balanced)` on the
+  logistic, tree, forest, and boosting classifiers. `sample_weights_by_class`
+  turns custom class weights into sample weights.
+- A `_with_weights` version of every evaluation metric.
+- Weighted cross-validation, grid search, and randomized search, each with a
+  parallel version. Custom estimators can support them by implementing the new
+  `FitWeighted` trait.
+- `MulticlassGradientBoostingClassifier`, for three or more classes.
+- The `parallel` feature now also trains random forests on several threads.
+  The result does not depend on the thread count.
+
+### Changed
+
+- Decision trees, and every ensemble built from them, train much faster on
+  larger datasets, because split search is now linear per feature.
+- Random forests give different results from 0.1.0 for the same seed, because
+  each tree now has its own random stream.
+- Decision trees and boosting models may differ slightly from 0.1.0 where
+  several splits are equally good, because rounding now breaks those ties
+  differently.
+- `ConfusionMatrix`, `ClassMetrics`, and `ClassificationReport` have a second
+  type parameter for their counts. It defaults to `usize`, so existing type
+  annotations keep working.
+
+### Upgrading saved models
+
+- Fitted models saved by 0.1.0 still load, as JSON or `bincode`.
+- Unfitted classifier settings saved as JSON still load. Settings saved with
+  `bincode` do not, for the classifiers that gained class weights: save them
+  again with 0.2.0.
+
+## 0.1.0 (2026-08-23)
+
+First release.

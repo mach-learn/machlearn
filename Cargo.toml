@@ -9,7 +9,7 @@ members = ["crates/*"]
 exclude = ["python"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -88,13 +88,13 @@ ndarray.workspace = true
 rayon = { workspace = true, optional = true }
 arrow-array = { workspace = true, optional = true }
 arrow-schema = { workspace = true, optional = true }
-machlearn-core = { path = "crates/core", version = "0.1.0" }
-machlearn-preprocessing = { path = "crates/preprocessing", version = "0.1.0" }
-machlearn-linear = { path = "crates/linear", version = "0.1.0" }
-machlearn-trees = { path = "crates/trees", version = "0.1.0" }
-machlearn-unsupervised = { path = "crates/unsupervised", version = "0.1.0" }
-machlearn-model-selection = { path = "crates/model-selection", version = "0.1.0" }
-machlearn-metrics = { path = "crates/metrics", version = "0.1.0" }
+machlearn-core = { path = "crates/core", version = "0.2.0" }
+machlearn-preprocessing = { path = "crates/preprocessing", version = "0.2.0" }
+machlearn-linear = { path = "crates/linear", version = "0.2.0" }
+machlearn-trees = { path = "crates/trees", version = "0.2.0" }
+machlearn-unsupervised = { path = "crates/unsupervised", version = "0.2.0" }
+machlearn-model-selection = { path = "crates/model-selection", version = "0.2.0" }
+machlearn-metrics = { path = "crates/metrics", version = "0.2.0" }
 
 [dev-dependencies]
 approx = "0.5.1"
