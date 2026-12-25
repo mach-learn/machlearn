@@ -106,7 +106,7 @@ Runnable examples for datasets, splitting, preprocessing, every estimator,
 custom models, serialization, CSV loading, and parallel batches are indexed
 in `examples/README.md`. For two complete, worked examples on real
 (non-synthetic) datasets — classifying Iris flower species and predicting
-car fuel economy — see the [project page](https://jmishra01.github.io/machlearn/).
+car fuel economy — see the [project page](https://mach-learn.github.io/machlearn/).
 
 ```text
 cargo run --example dataset
