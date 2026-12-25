@@ -9,7 +9,8 @@ use crate::tree::common::{
     validate_min_samples_split,
 };
 use machlearn_core::core::{
-    Dataset, Fit, Predict, Result, validate_feature_count, validate_features,
+    ClassWeight, Dataset, Fit, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 /// Configures a CART-style decision-tree classifier.
@@ -24,6 +25,8 @@ pub struct DecisionTreeClassifier {
     max_depth: Option<usize>,
     min_samples_split: usize,
     min_samples_leaf: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    class_weight: ClassWeight,
 }
 
 impl Default for DecisionTreeClassifier {
@@ -32,6 +35,7 @@ impl Default for DecisionTreeClassifier {
             max_depth: None,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 }
@@ -44,6 +48,7 @@ impl DecisionTreeClassifier {
             max_depth: None,
             min_samples_split: 2,
             min_samples_leaf: 1,
+            class_weight: ClassWeight::Uniform,
         }
     }
 
@@ -79,6 +84,23 @@ impl DecisionTreeClassifier {
         Ok(self)
     }
 
+    /// Sets how much each class counts during training.
+    ///
+    /// [`ClassWeight::Balanced`] keeps a rare class from being drowned out by
+    /// a frequent one. It is recomputed from the training rows of every fit,
+    /// so it also applies within each cross-validation fold.
+    #[must_use]
+    pub const fn with_class_weight(mut self, class_weight: ClassWeight) -> Self {
+        self.class_weight = class_weight;
+        self
+    }
+
+    /// Returns the configured class weighting.
+    #[must_use]
+    pub const fn class_weight(self) -> ClassWeight {
+        self.class_weight
+    }
+
     /// Returns the configured depth limit.
     #[must_use]
     pub const fn max_depth(self) -> Option<usize> {
@@ -112,30 +134,37 @@ impl DecisionTreeClassifier {
     where
         Label: Clone + Ord,
     {
-        validate_min_samples_split(self.min_samples_split)?;
-        validate_min_samples_leaf(self.min_samples_leaf)?;
-        validate_features(dataset.records())?;
-
-        let weights = Array1::from_elem(dataset.n_samples(), 1.0);
-        self.fit_weighted(dataset, weights.view())
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
     }
 
-    /// Grows a decision tree exactly as [`Self::fit`], but weights each
-    /// training row's contribution to every split's impurity score and to
-    /// its leaf's class distribution by `weights`, rather than treating
-    /// every row equally.
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
     ///
-    /// Used internally by ensembles (such as [`crate::ensemble::AdaBoostClassifier`])
-    /// that must re-fit a tree against per-round sample weights without
-    /// resampling the training data.
+    /// `min_samples_split` and `min_samples_leaf` still count rows, not
+    /// weight. Rows with a weight of zero are ignored, as if they were absent.
     ///
     /// # Errors
     ///
-    /// Returns the same errors as [`Self::fit`].
-    pub(crate) fn fit_weighted<Label>(
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted<Label>(
         &self,
         dataset: &Dataset<Label>,
         weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedDecisionTreeClassifier<Label>>
+    where
+        Label: Clone + Ord,
+    {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    pub(crate) fn fit_rows<Label>(
+        &self,
+        dataset: &Dataset<Label>,
+        weights: Array1<f64>,
     ) -> Result<FittedDecisionTreeClassifier<Label>>
     where
         Label: Clone + Ord,
@@ -145,6 +174,7 @@ impl DecisionTreeClassifier {
         validate_features(dataset.records())?;
 
         let classes = sorted_classes(dataset);
+        let weights = self.class_weight.apply(dataset.targets(), weights);
         let n_classes = classes.len();
         let encoded: Array1<usize> = Array1::from_iter(
             dataset
@@ -156,7 +186,7 @@ impl DecisionTreeClassifier {
         let criterion = GiniCriterion {
             encoded: &encoded,
             n_classes,
-            weights,
+            weights: weights.view(),
         };
         let limits = GrowthLimits {
             max_depth: self.max_depth,

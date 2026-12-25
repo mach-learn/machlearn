@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, ArrayView2};
+use ndarray::{Array1, ArrayView1, ArrayView2};
 
 use crate::tree::common::{
     GrowthLimits, Node, VarianceCriterion, build_tree, feature_importances,
@@ -10,6 +10,7 @@ use crate::tree::common::{
 };
 use machlearn_core::core::{
     Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 /// Configures a CART-style decision-tree regressor.
@@ -102,6 +103,35 @@ impl DecisionTreeRegressor {
     /// Returns an error for an invalid minimum split or leaf sample count,
     /// when features are empty or non-finite, or when a target is non-finite.
     pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedDecisionTreeRegressor> {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// `min_samples_split` and `min_samples_leaf` still count rows, not
+    /// weight. Rows with a weight of zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedDecisionTreeRegressor> {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    pub(crate) fn fit_rows(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: Array1<f64>,
+    ) -> Result<FittedDecisionTreeRegressor> {
         validate_min_samples_split(self.min_samples_split)?;
         validate_min_samples_leaf(self.min_samples_leaf)?;
         validate_features(dataset.records())?;
@@ -112,7 +142,10 @@ impl DecisionTreeRegressor {
         }
 
         let targets = dataset.targets().to_owned();
-        let criterion = VarianceCriterion { targets: &targets };
+        let criterion = VarianceCriterion {
+            targets: &targets,
+            weights: weights.view(),
+        };
         let limits = GrowthLimits {
             max_depth: self.max_depth,
             min_samples_split: self.min_samples_split,

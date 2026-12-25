@@ -18,11 +18,12 @@ pub(crate) enum Node<Leaf> {
     Split {
         feature_index: usize,
         threshold: f64,
-        /// Training rows that reached this node, used to weight this split's
-        /// contribution to feature-importance reporting.
+        /// Training rows that reached this node.
         n_samples: usize,
-        /// Node impurity minus the sample-size-weighted impurity of the two
-        /// children, i.e. how much this split reduced impurity.
+        /// Node impurity minus the weighted average impurity of the two
+        /// children, times the mean weight of the node's rows. Multiplied by
+        /// `n_samples`, this is the split's total contribution to
+        /// feature-importance reporting.
         impurity_decrease: f64,
         left: Box<Node<Leaf>>,
         right: Box<Node<Leaf>>,
@@ -62,8 +63,8 @@ impl<Leaf> Node<Leaf> {
         } = self
         {
             #[allow(clippy::cast_precision_loss)]
-            let weight = *n_samples as f64;
-            importances[*feature_index] += weight * impurity_decrease;
+            let row_count = *n_samples as f64;
+            importances[*feature_index] += row_count * impurity_decrease;
             left.accumulate_importances(importances);
             right.accumulate_importances(importances);
         }
@@ -280,11 +281,13 @@ where
                 criterion,
                 feature_sampler,
             );
+            #[allow(clippy::cast_precision_loss)]
+            let mean_weight = criterion.weight(&statistics) / n_samples as f64;
             return Node::Split {
                 feature_index: split.feature_index,
                 threshold: split.threshold,
                 n_samples,
-                impurity_decrease: node_impurity - split.weighted_impurity,
+                impurity_decrease: (node_impurity - split.weighted_impurity) * mean_weight,
                 left: Box::new(left),
                 right: Box::new(right),
             };
@@ -367,14 +370,15 @@ impl Criterion for GiniCriterion<'_> {
     }
 }
 
-/// Population variance of the targets, with leaves holding their mean.
+/// Weighted variance of the targets, with leaves holding their weighted mean.
 pub(crate) struct VarianceCriterion<'a> {
     pub(crate) targets: &'a Array1<f64>,
+    pub(crate) weights: ArrayView1<'a, f64>,
 }
 
-/// Welford running mean and sum of squared deviations.
+/// Weighted Welford running mean and sum of squared deviations.
 pub(crate) struct Moments {
-    count: f64,
+    weight: f64,
     mean: f64,
     squared_deviations: f64,
 }
@@ -385,7 +389,7 @@ impl Criterion for VarianceCriterion<'_> {
 
     fn empty(&self) -> Moments {
         Moments {
-            count: 0.0,
+            weight: 0.0,
             mean: 0.0,
             squared_deviations: 0.0,
         }
@@ -394,23 +398,26 @@ impl Criterion for VarianceCriterion<'_> {
     fn add(&self, statistics: &mut Moments, row: usize) {
         let target = self.targets[row];
         let deviation = target - statistics.mean;
-        statistics.count += 1.0;
-        statistics.mean += deviation / statistics.count;
-        statistics.squared_deviations += deviation * (target - statistics.mean);
+        let weight = self.weights[row];
+        statistics.weight += weight;
+        statistics.mean += deviation * weight / statistics.weight;
+        statistics.squared_deviations += weight * deviation * (target - statistics.mean);
     }
 
     fn weight(&self, statistics: &Moments) -> f64 {
-        statistics.count
+        statistics.weight
     }
 
     fn impurity(&self, statistics: &Moments) -> f64 {
-        statistics.squared_deviations / statistics.count
+        statistics.squared_deviations / statistics.weight
     }
 
     fn leaf(&self, rows: &[usize]) -> f64 {
-        #[allow(clippy::cast_precision_loss)]
-        let total = rows.len() as f64;
-        rows.iter().map(|&row| self.targets[row]).sum::<f64>() / total
+        let total: f64 = rows.iter().map(|&row| self.weights[row]).sum();
+        rows.iter()
+            .map(|&row| self.targets[row] * self.weights[row])
+            .sum::<f64>()
+            / total
     }
 }
 
@@ -558,7 +565,10 @@ mod tests {
                 weights: weights.view(),
             };
             assert_matches_exhaustive(&records, &rows, min_samples_leaf, &gini);
-            let variance = VarianceCriterion { targets: &targets };
+            let variance = VarianceCriterion {
+                targets: &targets,
+                weights: weights.view(),
+            };
             assert_matches_exhaustive(&records, &rows, min_samples_leaf, &variance);
         }
     }
@@ -578,11 +588,15 @@ mod tests {
         assert!((gini.impurity(&classes) - 0.375).abs() < 1.0e-12);
 
         let targets = Array1::from_vec(vec![1.0, 2.0, 6.0]);
-        let variance = VarianceCriterion { targets: &targets };
+        let weights = Array1::from_vec(vec![1.0, 1.0, 2.0]);
+        let variance = VarianceCriterion {
+            targets: &targets,
+            weights: weights.view(),
+        };
         let mut moments = variance.empty();
         (0..3).for_each(|row| variance.add(&mut moments, row));
-        assert!((variance.impurity(&moments) - 14.0 / 3.0).abs() < 1.0e-12);
-        assert!((variance.leaf(&[0, 1, 2]) - 3.0).abs() < 1.0e-12);
+        assert!((variance.impurity(&moments) - 5.187_5).abs() < 1.0e-12);
+        assert!((variance.leaf(&[0, 1, 2]) - 3.75).abs() < 1.0e-12);
     }
 
     #[test]
@@ -591,7 +605,11 @@ mod tests {
         // sum of squares would lose the other rows' variance entirely.
         let records = Array2::from_shape_fn((4, 1), |(row, _)| [0.0, 1.0, 1.0, 2.0][row]);
         let targets = Array1::from_vec(vec![1.0e9, 0.0, 1.0, 1.0]);
-        let variance = VarianceCriterion { targets: &targets };
+        let weights = Array1::ones(4);
+        let variance = VarianceCriterion {
+            targets: &targets,
+            weights: weights.view(),
+        };
         let split = best_split(records.view(), &[0, 1, 2, 3], &[0], 1, 4.0, &variance)
             .expect("a split exists");
         assert_eq!(split.left_rows, vec![0]);
