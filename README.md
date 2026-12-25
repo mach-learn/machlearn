@@ -87,8 +87,9 @@ cargo bench -- --save-baseline before
 cargo bench -- --baseline before
 ```
 
-The crate is not yet published. Its public API may change while the first
-algorithms and pipelines are being implemented.
+The crate is published on [crates.io](https://crates.io/crates/machlearn), and
+the Python bindings on [PyPI](https://pypi.org/project/machlearn-rs/). The
+public API may still change between versions.
 
 Development progress and pending milestones are maintained in `TODO.md`.
 
