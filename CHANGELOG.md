@@ -3,7 +3,7 @@
 Changes to the Rust crates. The Python package, `machlearn-rs`, has its own
 version number.
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-26)
 
 ### Added
 
