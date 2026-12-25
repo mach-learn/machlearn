@@ -2,9 +2,9 @@
 // requiring callers to borrow a temporary view.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::ArrayView1;
+use ndarray::{Array1, ArrayView1};
 
-use machlearn_core::core::{MlError, Result};
+use machlearn_core::core::{MlError, Result, validate_sample_weights};
 
 /// Returns the mean squared difference between actual and predicted values.
 ///
@@ -16,15 +16,35 @@ pub fn mean_squared_error(
     actual: ArrayView1<'_, f64>,
     predicted: ArrayView1<'_, f64>,
 ) -> Result<f64> {
+    mean_squared_error_with_weights(actual, predicted, Array1::ones(actual.len()).view())
+}
+
+/// Returns the weighted mean squared difference between actual and predicted
+/// values.
+///
+/// Rows with a weight of zero do not affect the result, but must still hold
+/// valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`mean_squared_error`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn mean_squared_error_with_weights(
+    actual: ArrayView1<'_, f64>,
+    predicted: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64> {
     validate_inputs(actual, predicted)?;
-    #[allow(clippy::cast_precision_loss)]
-    let count = actual.len() as f64;
+    validate_sample_weights(weights, actual.len())?;
+    let total_weight: f64 = weights.iter().sum();
     let result = actual
         .iter()
         .zip(predicted)
-        .map(|(&actual, &predicted)| {
+        .zip(weights)
+        .map(|((&actual, &predicted), &weight)| {
             let difference = actual - predicted;
-            (difference * difference) / count
+            weight * (difference * difference) / total_weight
         })
         .sum();
     finite_result("mean_squared_error", result)
@@ -40,7 +60,25 @@ pub fn root_mean_squared_error(
     actual: ArrayView1<'_, f64>,
     predicted: ArrayView1<'_, f64>,
 ) -> Result<f64> {
-    let result = mean_squared_error(actual, predicted)?.sqrt();
+    root_mean_squared_error_with_weights(actual, predicted, Array1::ones(actual.len()).view())
+}
+
+/// Returns the square root of the weighted mean squared error.
+///
+/// Rows with a weight of zero do not affect the result, but must still hold
+/// valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`root_mean_squared_error`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn root_mean_squared_error_with_weights(
+    actual: ArrayView1<'_, f64>,
+    predicted: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64> {
+    let result = mean_squared_error_with_weights(actual, predicted, weights)?.sqrt();
     finite_result("root_mean_squared_error", result)
 }
 
@@ -54,13 +92,33 @@ pub fn mean_absolute_error(
     actual: ArrayView1<'_, f64>,
     predicted: ArrayView1<'_, f64>,
 ) -> Result<f64> {
+    mean_absolute_error_with_weights(actual, predicted, Array1::ones(actual.len()).view())
+}
+
+/// Returns the weighted mean absolute difference between actual and predicted
+/// values.
+///
+/// Rows with a weight of zero do not affect the result, but must still hold
+/// valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`mean_absolute_error`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn mean_absolute_error_with_weights(
+    actual: ArrayView1<'_, f64>,
+    predicted: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64> {
     validate_inputs(actual, predicted)?;
-    #[allow(clippy::cast_precision_loss)]
-    let count = actual.len() as f64;
+    validate_sample_weights(weights, actual.len())?;
+    let total_weight: f64 = weights.iter().sum();
     let result = actual
         .iter()
         .zip(predicted)
-        .map(|(&actual, &predicted)| (actual - predicted).abs() / count)
+        .zip(weights)
+        .map(|((&actual, &predicted), &weight)| weight * (actual - predicted).abs() / total_weight)
         .sum();
     finite_result("mean_absolute_error", result)
 }
@@ -77,24 +135,52 @@ pub fn mean_absolute_error(
 /// actual targets are identical, and an error for non-finite intermediate or
 /// final results.
 pub fn r2_score(actual: ArrayView1<'_, f64>, predicted: ArrayView1<'_, f64>) -> Result<f64> {
+    r2_score_with_weights(actual, predicted, Array1::ones(actual.len()).view())
+}
+
+/// Returns the coefficient of determination, with every squared deviation and
+/// the actual-target mean weighted.
+///
+/// Rows with a weight of zero do not affect the result, but must still hold
+/// valid values.
+///
+/// # Errors
+///
+/// Returns the same errors as [`r2_score`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn r2_score_with_weights(
+    actual: ArrayView1<'_, f64>,
+    predicted: ArrayView1<'_, f64>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64> {
     validate_inputs(actual, predicted)?;
-    #[allow(clippy::cast_precision_loss)]
-    let count = actual.len() as f64;
-    let actual_mean = finite_result("r2_score", actual.iter().map(|value| value / count).sum())?;
+    validate_sample_weights(weights, actual.len())?;
+    let total_weight: f64 = weights.iter().sum();
+    let actual_mean = finite_result(
+        "r2_score",
+        actual
+            .iter()
+            .zip(weights)
+            .map(|(value, weight)| weight * value / total_weight)
+            .sum(),
+    )?;
 
     let residual_sum: f64 = actual
         .iter()
         .zip(predicted)
-        .map(|(&actual, &predicted)| {
+        .zip(weights)
+        .map(|((&actual, &predicted), &weight)| {
             let difference = actual - predicted;
-            difference * difference
+            weight * (difference * difference)
         })
         .sum();
     let total_sum: f64 = actual
         .iter()
-        .map(|&actual| {
+        .zip(weights)
+        .map(|(&actual, &weight)| {
             let difference = actual - actual_mean;
-            difference * difference
+            weight * (difference * difference)
         })
         .sum();
     finite_result("r2_score", residual_sum)?;

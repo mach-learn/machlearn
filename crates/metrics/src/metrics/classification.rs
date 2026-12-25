@@ -2,9 +2,11 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
+use std::{convert::identity, iter::Sum, ops::AddAssign};
+
 use ndarray::{Array2, ArrayView1, ArrayView2};
 
-use machlearn_core::core::{MlError, Result};
+use machlearn_core::core::{MlError, Result, validate_sample_weights};
 
 /// Aggregation applied to multiclass precision, recall, and F1 scores.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,17 +77,19 @@ impl ClassificationMetricOptions {
 }
 
 /// Precision, recall, F1, and support for one class.
+///
+/// `Support` is `f64` when observations were weighted.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ClassMetrics<Label> {
+pub struct ClassMetrics<Label, Support = usize> {
     label: Label,
     precision: f64,
     recall: f64,
     f1: f64,
-    support: usize,
+    support: Support,
 }
 
-impl<Label> ClassMetrics<Label> {
+impl<Label, Support: Copy> ClassMetrics<Label, Support> {
     /// Returns the class label.
     #[must_use]
     pub const fn label(&self) -> &Label {
@@ -110,25 +114,27 @@ impl<Label> ClassMetrics<Label> {
         self.f1
     }
 
-    /// Returns the number of actual observations in the class.
+    /// Returns the number, or total weight, of actual observations in the class.
     #[must_use]
-    pub const fn support(&self) -> usize {
+    pub const fn support(&self) -> Support {
         self.support
     }
 }
 
 /// Per-class classification metrics in deterministic label order.
+///
+/// `Support` is `f64` when observations were weighted.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ClassificationReport<Label> {
-    entries: Vec<ClassMetrics<Label>>,
+pub struct ClassificationReport<Label, Support = usize> {
+    entries: Vec<ClassMetrics<Label, Support>>,
     accuracy: f64,
 }
 
-impl<Label> ClassificationReport<Label> {
+impl<Label, Support> ClassificationReport<Label, Support> {
     /// Returns the per-class entries in sorted label order.
     #[must_use]
-    pub fn entries(&self) -> &[ClassMetrics<Label>] {
+    pub fn entries(&self) -> &[ClassMetrics<Label, Support>] {
         &self.entries
     }
 
@@ -149,15 +155,16 @@ impl<Label> ClassificationReport<Label> {
 ///
 /// Rows correspond to actual classes and columns correspond to predicted
 /// classes. [`ConfusionMatrix::classes`] defines the deterministic ordering used
-/// by both axes.
+/// by both axes. `Count` is `f64` when observations were weighted, and each cell
+/// then holds a total weight.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ConfusionMatrix<Label> {
+pub struct ConfusionMatrix<Label, Count = usize> {
     classes: Vec<Label>,
-    counts: Array2<usize>,
+    counts: Array2<Count>,
 }
 
-impl<Label> ConfusionMatrix<Label> {
+impl<Label, Count: Copy + Sum> ConfusionMatrix<Label, Count> {
     /// Returns classes in row and column order.
     #[must_use]
     pub fn classes(&self) -> &[Label] {
@@ -167,7 +174,7 @@ impl<Label> ConfusionMatrix<Label> {
     /// Returns the count matrix, with actual classes on rows and predictions on
     /// columns.
     #[must_use]
-    pub fn counts(&self) -> ArrayView2<'_, usize> {
+    pub fn counts(&self) -> ArrayView2<'_, Count> {
         self.counts.view()
     }
 
@@ -177,16 +184,18 @@ impl<Label> ConfusionMatrix<Label> {
         self.classes.len()
     }
 
-    /// Returns the number of observations represented by the matrix.
+    /// Returns the number, or total weight, of observations represented by the
+    /// matrix.
     #[must_use]
-    pub fn total(&self) -> usize {
-        self.counts.iter().sum()
+    pub fn total(&self) -> Count {
+        self.counts.iter().copied().sum()
     }
 
-    /// Returns the number of correctly classified observations.
+    /// Returns the number, or total weight, of correctly classified
+    /// observations.
     #[must_use]
-    pub fn correct(&self) -> usize {
-        self.counts.diag().iter().sum()
+    pub fn correct(&self) -> Count {
+        self.counts.diag().iter().copied().sum()
     }
 }
 
@@ -213,6 +222,36 @@ where
     Ok(result)
 }
 
+/// Returns the weight of predictions equal to their actual labels, as a
+/// fraction of the total weight.
+///
+/// Rows with a weight of zero are ignored, as if they were absent.
+///
+/// # Errors
+///
+/// Returns the same errors as [`accuracy_score`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn accuracy_score_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<f64>
+where
+    Label: PartialEq,
+{
+    validate_inputs(actual, predicted)?;
+    validate_sample_weights(weights, actual.len())?;
+    let correct: f64 = actual
+        .iter()
+        .zip(predicted)
+        .zip(weights)
+        .filter(|((actual, predicted), _weight)| actual == predicted)
+        .map(|(_labels, weight)| weight)
+        .sum();
+    Ok(correct / weights.iter().sum::<f64>())
+}
+
 /// Builds a deterministic confusion matrix from actual and predicted labels.
 ///
 /// The class list is the sorted union of labels appearing in either input.
@@ -231,20 +270,70 @@ where
 {
     validate_inputs(actual, predicted)?;
 
-    let mut classes: Vec<_> = actual.iter().chain(predicted).cloned().collect();
+    Ok(tabulate(
+        actual.iter().zip(predicted).map(|labels| (labels, 1)),
+    ))
+}
+
+/// Builds a deterministic confusion matrix whose cells hold total weights
+/// instead of counts.
+///
+/// Rows with a weight of zero are ignored, as if they were absent, so a class
+/// that appears only in such rows is left out.
+///
+/// # Errors
+///
+/// Returns the same errors as [`confusion_matrix`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn confusion_matrix_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+) -> Result<ConfusionMatrix<Label, f64>>
+where
+    Label: Clone + Ord,
+{
+    validate_inputs(actual, predicted)?;
+    validate_sample_weights(weights, actual.len())?;
+
+    Ok(tabulate(
+        actual
+            .iter()
+            .zip(predicted)
+            .zip(weights.iter().copied())
+            .filter(|(_labels, weight)| *weight > 0.0),
+    ))
+}
+
+/// Totals the amount recorded for every pair of actual and predicted labels.
+fn tabulate<'a, Label, Count>(
+    observations: impl Iterator<Item = ((&'a Label, &'a Label), Count)> + Clone,
+) -> ConfusionMatrix<Label, Count>
+where
+    Label: Clone + Ord + 'a,
+    Count: AddAssign + Copy + Default,
+{
+    let mut classes: Vec<&Label> = observations
+        .clone()
+        .flat_map(|((actual, predicted), _count)| [actual, predicted])
+        .collect();
     classes.sort_unstable();
     classes.dedup();
 
-    let mut counts = Array2::zeros((classes.len(), classes.len()));
-    for (actual, predicted) in actual.iter().zip(predicted) {
+    let mut counts = Array2::from_elem((classes.len(), classes.len()), Count::default());
+    for ((actual, predicted), count) in observations {
         // Both labels are present because `classes` is built from the union of
         // these same inputs. `partition_point` therefore returns their indices.
-        let actual_index = classes.partition_point(|class| class < actual);
-        let predicted_index = classes.partition_point(|class| class < predicted);
-        counts[[actual_index, predicted_index]] += 1;
+        let actual_index = classes.partition_point(|class| *class < actual);
+        let predicted_index = classes.partition_point(|class| *class < predicted);
+        counts[[actual_index, predicted_index]] += count;
     }
 
-    Ok(ConfusionMatrix { classes, counts })
+    ConfusionMatrix {
+        classes: classes.into_iter().cloned().collect(),
+        counts,
+    }
 }
 
 /// Returns macro-averaged precision with zero used for undefined classes.
@@ -276,7 +365,32 @@ pub fn precision_score_with_options<Label>(
 where
     Label: Clone + Ord,
 {
-    averaged_score(actual, predicted, options, Metric::Precision)
+    let matrix = confusion_matrix(actual, predicted)?;
+    averaged_score(matrix, options, Metric::Precision, count_to_f64)
+}
+
+/// Returns precision computed from sample weights instead of row counts.
+/// [`Averaging::Weighted`] weights each class by the total weight of its
+/// actual observations.
+///
+/// Rows with a weight of zero are ignored, as if they were absent.
+///
+/// # Errors
+///
+/// Returns the same errors as [`precision_score_with_options`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn precision_score_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+    options: ClassificationMetricOptions,
+) -> Result<f64>
+where
+    Label: Clone + Ord,
+{
+    let matrix = confusion_matrix_with_weights(actual, predicted, weights)?;
+    averaged_score(matrix, options, Metric::Precision, identity)
 }
 
 /// Returns macro-averaged recall with zero used for undefined classes.
@@ -308,7 +422,32 @@ pub fn recall_score_with_options<Label>(
 where
     Label: Clone + Ord,
 {
-    averaged_score(actual, predicted, options, Metric::Recall)
+    let matrix = confusion_matrix(actual, predicted)?;
+    averaged_score(matrix, options, Metric::Recall, count_to_f64)
+}
+
+/// Returns recall computed from sample weights instead of row counts.
+/// [`Averaging::Weighted`] weights each class by the total weight of its
+/// actual observations.
+///
+/// Rows with a weight of zero are ignored, as if they were absent.
+///
+/// # Errors
+///
+/// Returns the same errors as [`recall_score_with_options`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn recall_score_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+    options: ClassificationMetricOptions,
+) -> Result<f64>
+where
+    Label: Clone + Ord,
+{
+    let matrix = confusion_matrix_with_weights(actual, predicted, weights)?;
+    averaged_score(matrix, options, Metric::Recall, identity)
 }
 
 /// Returns macro-averaged F1 with zero used for undefined classes.
@@ -340,7 +479,32 @@ pub fn f1_score_with_options<Label>(
 where
     Label: Clone + Ord,
 {
-    averaged_score(actual, predicted, options, Metric::F1)
+    let matrix = confusion_matrix(actual, predicted)?;
+    averaged_score(matrix, options, Metric::F1, count_to_f64)
+}
+
+/// Returns F1 computed from sample weights instead of row counts.
+/// [`Averaging::Weighted`] weights each class by the total weight of its
+/// actual observations.
+///
+/// Rows with a weight of zero are ignored, as if they were absent.
+///
+/// # Errors
+///
+/// Returns the same errors as [`f1_score_with_options`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn f1_score_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+    options: ClassificationMetricOptions,
+) -> Result<f64>
+where
+    Label: Clone + Ord,
+{
+    let matrix = confusion_matrix_with_weights(actual, predicted, weights)?;
+    averaged_score(matrix, options, Metric::F1, identity)
 }
 
 /// Builds a per-class report using zero for undefined metrics.
@@ -373,7 +537,29 @@ where
     Label: Clone + Ord,
 {
     let matrix = confusion_matrix(actual, predicted)?;
-    report_from_matrix(matrix, zero_division)
+    report_from_matrix(matrix, zero_division, count_to_f64)
+}
+
+/// Builds a per-class report from sample weights instead of row counts.
+///
+/// Rows with a weight of zero are ignored, as if they were absent.
+///
+/// # Errors
+///
+/// Returns the same errors as [`classification_report_with_zero_division`], and an error when the weight
+/// count differs from the row count, a weight is negative or non-finite,
+/// or the weights do not have a positive, finite sum.
+pub fn classification_report_with_weights<Label>(
+    actual: ArrayView1<'_, Label>,
+    predicted: ArrayView1<'_, Label>,
+    weights: ArrayView1<'_, f64>,
+    zero_division: ZeroDivision,
+) -> Result<ClassificationReport<Label, f64>>
+where
+    Label: Clone + Ord,
+{
+    let matrix = confusion_matrix_with_weights(actual, predicted, weights)?;
+    report_from_matrix(matrix, zero_division, identity)
 }
 
 #[derive(Clone, Copy)]
@@ -383,23 +569,23 @@ enum Metric {
     F1,
 }
 
-fn averaged_score<Label>(
-    actual: ArrayView1<'_, Label>,
-    predicted: ArrayView1<'_, Label>,
+#[allow(clippy::cast_precision_loss)]
+const fn count_to_f64(count: usize) -> f64 {
+    count as f64
+}
+
+fn averaged_score<Label, Count: Copy + Sum>(
+    matrix: ConfusionMatrix<Label, Count>,
     options: ClassificationMetricOptions,
     metric: Metric,
-) -> Result<f64>
-where
-    Label: Clone + Ord,
-{
-    let matrix = confusion_matrix(actual, predicted)?;
+    to_f64: impl Fn(Count) -> f64 + Copy,
+) -> Result<f64> {
     if options.averaging == Averaging::Micro {
-        #[allow(clippy::cast_precision_loss)]
-        return Ok(matrix.correct() as f64 / matrix.total() as f64);
+        return Ok(to_f64(matrix.correct()) / to_f64(matrix.total()));
     }
 
-    let report = report_from_matrix(matrix, options.zero_division)?;
-    let score = |entry: &ClassMetrics<Label>| match metric {
+    let report = report_from_matrix(matrix, options.zero_division, to_f64)?;
+    let score = |entry: &ClassMetrics<Label, Count>| match metric {
         Metric::Precision => entry.precision,
         Metric::Recall => entry.recall,
         Metric::F1 => entry.f1,
@@ -414,32 +600,28 @@ where
             report
                 .entries
                 .iter()
-                .map(|entry| score(entry) * entry.support as f64)
+                .map(|entry| score(entry) * to_f64(entry.support))
                 .sum::<f64>()
-                / report
-                    .entries
-                    .iter()
-                    .map(|entry| entry.support)
-                    .sum::<usize>() as f64
+                / to_f64(report.entries.iter().map(|entry| entry.support).sum())
         }
         Averaging::Micro => unreachable!("micro averaging returned before report construction"),
     };
     Ok(result)
 }
 
-fn report_from_matrix<Label>(
-    matrix: ConfusionMatrix<Label>,
+fn report_from_matrix<Label, Count: Copy + Sum>(
+    matrix: ConfusionMatrix<Label, Count>,
     zero_division: ZeroDivision,
-) -> Result<ClassificationReport<Label>> {
-    let total = matrix.total();
-    let correct = matrix.correct();
+    to_f64: impl Fn(Count) -> f64,
+) -> Result<ClassificationReport<Label, Count>> {
+    let accuracy = to_f64(matrix.correct()) / to_f64(matrix.total());
     let (classes, counts) = (matrix.classes, matrix.counts);
     let mut entries = Vec::with_capacity(classes.len());
 
     for (class_index, label) in classes.into_iter().enumerate() {
-        let true_positive = counts[[class_index, class_index]];
-        let predicted_count: usize = counts.column(class_index).iter().sum();
-        let support: usize = counts.row(class_index).iter().sum();
+        let true_positive = to_f64(counts[[class_index, class_index]]);
+        let predicted_count = to_f64(counts.column(class_index).iter().copied().sum());
+        let support: Count = counts.row(class_index).iter().copied().sum();
         let precision = ratio(
             true_positive,
             predicted_count,
@@ -447,7 +629,13 @@ fn report_from_matrix<Label>(
             class_index,
             zero_division,
         )?;
-        let recall = ratio(true_positive, support, "recall", class_index, zero_division)?;
+        let recall = ratio(
+            true_positive,
+            to_f64(support),
+            "recall",
+            class_index,
+            zero_division,
+        )?;
         let f1 = harmonic_mean(precision, recall);
         entries.push(ClassMetrics {
             label,
@@ -458,19 +646,17 @@ fn report_from_matrix<Label>(
         });
     }
 
-    #[allow(clippy::cast_precision_loss)]
-    let accuracy = correct as f64 / total as f64;
     Ok(ClassificationReport { entries, accuracy })
 }
 
 fn ratio(
-    numerator: usize,
-    denominator: usize,
+    numerator: f64,
+    denominator: f64,
     metric: &'static str,
     class_index: usize,
     zero_division: ZeroDivision,
 ) -> Result<f64> {
-    if denominator == 0 {
+    if denominator == 0.0 {
         return match zero_division {
             ZeroDivision::Zero => Ok(0.0),
             ZeroDivision::One => Ok(1.0),
@@ -480,8 +666,7 @@ fn ratio(
             }),
         };
     }
-    #[allow(clippy::cast_precision_loss)]
-    Ok(numerator as f64 / denominator as f64)
+    Ok(numerator / denominator)
 }
 
 #[allow(clippy::float_cmp)]
