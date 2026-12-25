@@ -52,6 +52,11 @@ currently exposes:
   phase; the manual `KFold` + per-fold `fit`/`predict` loop below covers the
   same ground today.
 
+The linear, tree, forest, and boosting estimators accept scikit-learn's
+`sample_weight` argument in `fit`, and their classifiers accept
+`class_weight="balanced"` in the constructor. A dictionary of class weights is
+not supported; pass the equivalent `sample_weight` array instead.
+
 `LogisticRegression.fit` takes raw `records`/`targets` arrays rather than a
 `Dataset`, because `machlearn::LogisticRegression::fit` requires a label
 type implementing `Ord` (for a deterministic negative/positive class

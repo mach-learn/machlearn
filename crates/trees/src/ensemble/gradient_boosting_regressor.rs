@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, ArrayView2};
+use ndarray::{Array1, ArrayView1, ArrayView2};
 
 use crate::{
     ensemble::common::validate_n_estimators,
@@ -13,6 +13,7 @@ use crate::{
 };
 use machlearn_core::core::{
     Dataset, Fit, MlError, Predict, Result, validate_feature_count, validate_features,
+    weighted_rows,
 };
 
 const DEFAULT_N_ESTIMATORS: usize = 100;
@@ -158,6 +159,36 @@ impl GradientBoostingRegressor {
     /// minimum split, or minimum leaf sample count, when features are empty
     /// or non-finite, or when a target is non-finite.
     pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedGradientBoostingRegressor> {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Only relative weights matter. `min_samples_split` and
+    /// `min_samples_leaf` still count rows, not weight. Rows with a weight of
+    /// zero are ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedGradientBoostingRegressor> {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: Array1<f64>,
+    ) -> Result<FittedGradientBoostingRegressor> {
         validate_n_estimators(self.n_estimators)?;
         validate_learning_rate(self.learning_rate)?;
         validate_min_samples_split(self.min_samples_split)?;
@@ -169,9 +200,7 @@ impl GradientBoostingRegressor {
             }
         }
 
-        #[allow(clippy::cast_precision_loss)]
-        let sample_count = dataset.n_samples() as f64;
-        let initial_prediction = dataset.targets().sum() / sample_count;
+        let initial_prediction = (&dataset.targets() * &weights).sum() / weights.sum();
 
         let tree_estimator = DecisionTreeRegressor::new()
             .with_max_depth(self.max_depth)
@@ -183,7 +212,7 @@ impl GradientBoostingRegressor {
         for _round in 0..self.n_estimators {
             let residuals = dataset.targets().to_owned() - &predictions;
             let residual_dataset = Dataset::new(dataset.records().to_owned(), residuals)?;
-            let tree = tree_estimator.fit(&residual_dataset)?;
+            let tree = tree_estimator.fit_rows(&residual_dataset, weights.clone())?;
             predictions.scaled_add(self.learning_rate, &tree.predict(dataset.records())?);
             trees.push(tree);
         }

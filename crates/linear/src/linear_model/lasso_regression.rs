@@ -2,7 +2,7 @@
 // requiring callers to borrow temporary views.
 #![allow(clippy::needless_pass_by_value)]
 
-use ndarray::{Array1, ArrayView2};
+use ndarray::{Array1, ArrayView1, ArrayView2};
 
 use crate::linear_model::{
     common::predict_linear,
@@ -10,7 +10,7 @@ use crate::linear_model::{
     coordinate_descent::fit_coordinate_descent,
     logistic_regression::{validate_alpha, validate_max_iterations, validate_tolerance},
 };
-use machlearn_core::core::{Dataset, Fit, Predict, Result};
+use machlearn_core::core::{Dataset, Fit, Predict, Result, weighted_rows};
 
 const DEFAULT_MAX_ITERATIONS: usize = 1000;
 const DEFAULT_TOLERANCE: f64 = 1.0e-4;
@@ -112,11 +112,42 @@ impl LassoRegression {
     /// target is non-finite, or when the solver fails to converge within
     /// the configured iteration budget.
     pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedLassoRegression> {
+        self.fit_rows(dataset, Array1::ones(dataset.n_samples()))
+    }
+
+    /// Fits like [`Self::fit`], but lets each training row count according to
+    /// its entry in `weights`.
+    ///
+    /// Only relative weights matter: the squared error is a weighted mean, so
+    /// scaling every weight changes nothing. Rows with a weight of zero are
+    /// ignored, as if they were absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::fit`], and an error when the weight
+    /// count differs from the row count, a weight is negative or non-finite,
+    /// or the weights do not have a positive, finite sum.
+    pub fn fit_weighted(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: ArrayView1<'_, f64>,
+    ) -> Result<FittedLassoRegression> {
+        let (dataset, weights) = weighted_rows(dataset, weights)?;
+        self.fit_rows(&dataset, weights)
+    }
+
+    /// Fits rows whose weights are all positive.
+    fn fit_rows(
+        &self,
+        dataset: &Dataset<f64>,
+        weights: Array1<f64>,
+    ) -> Result<FittedLassoRegression> {
         validate_alpha(self.alpha)?;
         validate_max_iterations(self.max_iterations)?;
         validate_tolerance(self.tolerance)?;
         let (coefficients, intercept, convergence) = fit_coordinate_descent(
             dataset,
+            &weights,
             self.fit_intercept,
             self.alpha,
             1.0,
