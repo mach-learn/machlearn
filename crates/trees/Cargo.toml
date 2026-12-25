@@ -17,10 +17,12 @@ workspace = true
 
 [features]
 serde = ["dep:serde", "ndarray/serde", "machlearn-core/serde"]
+parallel = ["dep:rayon"]
 
 [dependencies]
 ndarray.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
+rayon = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 machlearn-core = { path = "../core", version = "0.1.0" }
