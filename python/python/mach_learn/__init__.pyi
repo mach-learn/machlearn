@@ -1,4 +1,5 @@
-from typing import Literal, overload
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, Literal, Protocol, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -196,6 +197,28 @@ class KNeighborsClassifier:
     def fit(self, records: NDArray[np.float64], targets: NDArray[np.int64]) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
 
+class MulticlassLogisticRegression:
+    def __init__(
+        self,
+        alpha: float = 1.0,
+        fit_intercept: bool = True,
+        class_weight: Literal["balanced"] | None = None,
+    ) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
+    def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def classes(self) -> NDArray[np.int64]: ...
+    @property
+    def coefficients(self) -> NDArray[np.float64]: ...
+    @property
+    def intercepts(self) -> NDArray[np.float64]: ...
+
 class RidgeRegression:
     def __init__(self, alpha: float, fit_intercept: bool = True) -> None: ...
     def fit(
@@ -280,6 +303,82 @@ class BernoulliNaiveBayes:
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
     @property
     def classes(self) -> NDArray[np.int64]: ...
+
+class MinMaxScaler:
+    def __init__(self, feature_range: tuple[float, float] = (0.0, 1.0)) -> None: ...
+    def fit(self, records: NDArray[np.float64]) -> None: ...
+    def transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def fit_transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def inverse_transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def data_min(self) -> NDArray[np.float64]: ...
+    @property
+    def data_max(self) -> NDArray[np.float64]: ...
+
+class VarianceThreshold:
+    def __init__(self, threshold: float = 0.0) -> None: ...
+    def fit(self, records: NDArray[np.float64]) -> None: ...
+    def transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def fit_transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def variances(self) -> NDArray[np.float64]: ...
+    @property
+    def selected_indices(self) -> NDArray[np.int64]: ...
+
+class SelectKBest:
+    def __init__(
+        self, k: int, score_func: Literal["f_classif", "f_regression"] = "f_classif"
+    ) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64] | NDArray[np.float64],
+    ) -> None: ...
+    def transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def fit_transform(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64] | NDArray[np.float64],
+    ) -> NDArray[np.float64]: ...
+    @property
+    def scores(self) -> NDArray[np.float64]: ...
+    @property
+    def selected_indices(self) -> NDArray[np.int64]: ...
+
+def f_classif(
+    records: NDArray[np.float64], targets: NDArray[np.int64]
+) -> NDArray[np.float64]: ...
+def f_regression(
+    records: NDArray[np.float64], targets: NDArray[np.float64]
+) -> NDArray[np.float64]: ...
+
+class _Transformer(Protocol):
+    def fit_transform(
+        self, records: NDArray[np.float64], /
+    ) -> NDArray[np.float64]: ...
+    def transform(self, records: NDArray[np.float64], /) -> NDArray[np.float64]: ...
+
+class _Predictor(Protocol):
+    def predict(self, records: NDArray[np.float64], /) -> NDArray[Any]: ...
+
+class Pipeline:
+    def __init__(
+        self, steps: Sequence[_Transformer], estimator: _Predictor | None = None
+    ) -> None: ...
+    def fit(
+        self,
+        data: Dataset | NDArray[np.float64],
+        targets: NDArray[np.int64] | NDArray[np.float64] | None = None,
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
+    def transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def fit_transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[Any]: ...
+    def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def steps(self) -> list[Any]: ...
+    @property
+    def estimator(self) -> Any | None: ...
 
 class SimpleImputer:
     @staticmethod
@@ -387,3 +486,136 @@ def confusion_matrix(
     predicted: NDArray[np.int64],
     sample_weight: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.int64]]: ...
+def root_mean_squared_error(
+    actual: NDArray[np.float64],
+    predicted: NDArray[np.float64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def mean_absolute_error(
+    actual: NDArray[np.float64],
+    predicted: NDArray[np.float64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def binary_log_loss(
+    actual: NDArray[np.int64],
+    positive_probabilities: NDArray[np.float64],
+    positive_label: int,
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def multiclass_log_loss(
+    actual: NDArray[np.int64],
+    probabilities: NDArray[np.float64],
+    classes: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+def roc_auc_score_ovr(
+    actual: NDArray[np.int64],
+    probabilities: NDArray[np.float64],
+    classes: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> float: ...
+
+class ClassificationReport:
+    @property
+    def classes(self) -> NDArray[np.int64]: ...
+    @property
+    def precision(self) -> NDArray[np.float64]: ...
+    @property
+    def recall(self) -> NDArray[np.float64]: ...
+    @property
+    def f1(self) -> NDArray[np.float64]: ...
+    @property
+    def support(self) -> NDArray[np.int64] | NDArray[np.float64]: ...
+    @property
+    def accuracy(self) -> float: ...
+
+def classification_report(
+    actual: NDArray[np.int64],
+    predicted: NDArray[np.int64],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> ClassificationReport: ...
+
+class GridSearchEntry:
+    @property
+    def params(self) -> dict[str, Any]: ...
+    @property
+    def scores(self) -> NDArray[np.float64]: ...
+    @property
+    def mean_score(self) -> float: ...
+    @property
+    def rank(self) -> int: ...
+
+class GridSearchResult:
+    @property
+    def entries(self) -> list[GridSearchEntry]: ...
+    @property
+    def best(self) -> GridSearchEntry | None: ...
+    def __len__(self) -> int: ...
+
+class PermutationImportance:
+    @property
+    def importances(self) -> NDArray[np.float64]: ...
+    @property
+    def importances_mean(self) -> NDArray[np.float64]: ...
+    @property
+    def importances_std(self) -> NDArray[np.float64]: ...
+
+def cross_validate(
+    estimator_factory: Callable[[], Any],
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    cv: KFold | StratifiedKFold,
+    scorer: Callable[..., float],
+    sample_weight: NDArray[np.float64] | None = None,
+) -> NDArray[np.float64]: ...
+def grid_search(
+    estimator_factory: Callable[..., Any],
+    param_grid: dict[str, Any],
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    cv: KFold | StratifiedKFold,
+    scorer: Callable[..., float],
+    *,
+    maximize: bool,
+    sample_weight: NDArray[np.float64] | None = None,
+) -> GridSearchResult: ...
+def randomized_search(
+    estimator_factory: Callable[..., Any],
+    param_grid: dict[str, Any],
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    cv: KFold | StratifiedKFold,
+    scorer: Callable[..., float],
+    *,
+    n_iter: int,
+    maximize: bool,
+    seed: int = 42,
+    sample_weight: NDArray[np.float64] | None = None,
+) -> GridSearchResult: ...
+def learning_curve(
+    estimator_factory: Callable[[], Any],
+    train_sizes: Sequence[int],
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    cv: KFold | StratifiedKFold,
+    scorer: Callable[..., float],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
+def validation_curve(
+    estimator_factory: Callable[..., Any],
+    param_name: str,
+    param_range: Iterable[Any],
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    cv: KFold | StratifiedKFold,
+    scorer: Callable[..., float],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
+def permutation_importance(
+    model: _Predictor,
+    records: NDArray[np.float64],
+    targets: NDArray[np.int64] | NDArray[np.float64],
+    scorer: Callable[..., float],
+    *,
+    maximize: bool,
+    n_repeats: int = 5,
+    seed: int = 42,
+) -> PermutationImportance: ...

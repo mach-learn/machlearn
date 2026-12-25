@@ -471,3 +471,109 @@ impl PyLinearDiscriminantAnalysis {
         Ok(classes.into_pyarray(py))
     }
 }
+
+/// One-vs-rest logistic regression for three or more classes.
+///
+/// Takes raw `records`/integer `targets` arrays rather than a `Dataset`,
+/// for the same reason as `LogisticRegression`.
+#[pyclass(name = "MulticlassLogisticRegression")]
+pub struct PyMulticlassLogisticRegression {
+    config: machlearn::MulticlassLogisticRegression,
+    fitted: Option<machlearn::FittedMulticlassLogisticRegression<i64>>,
+}
+
+impl PyMulticlassLogisticRegression {
+    fn fitted(
+        &self,
+        action: &str,
+    ) -> PyResult<&machlearn::FittedMulticlassLogisticRegression<i64>> {
+        self.fitted
+            .as_ref()
+            .ok_or_else(|| PyRuntimeError::new_err(format!("call fit() before {action}")))
+    }
+}
+
+#[pymethods]
+impl PyMulticlassLogisticRegression {
+    #[new]
+    #[pyo3(signature = (alpha=1.0, fit_intercept=true, class_weight=None))]
+    fn new(alpha: f64, fit_intercept: bool, class_weight: Option<&str>) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::MulticlassLogisticRegression::new()
+                .with_regularization(alpha)
+                .map_err(to_py_err)?
+                .with_intercept(fit_intercept)
+                .with_class_weight(parse_class_weight(class_weight)?),
+            fitted: None,
+        })
+    }
+
+    /// Fits the model to `records` and integer `targets` (three or more
+    /// distinct values).
+    #[pyo3(signature = (records, targets, sample_weight=None))]
+    fn fit(
+        &mut self,
+        records: PyReadonlyArray2<'_, f64>,
+        targets: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<()> {
+        let dataset =
+            machlearn::Dataset::new(records.as_array().to_owned(), targets.as_array().to_owned())
+                .map_err(to_py_err)?;
+        let fitted = match sample_weight {
+            Some(weights) => self.config.fit_weighted(&dataset, weights.as_array()),
+            None => self.config.fit(&dataset),
+        };
+        self.fitted = Some(fitted.map_err(to_py_err)?);
+        Ok(())
+    }
+
+    /// Predicts the most probable class for each row of `records`.
+    fn predict<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let predictions = self
+            .fitted("predict()")?
+            .predict(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(predictions.into_pyarray(py))
+    }
+
+    /// Predicts one probability column per class, in `classes` order.
+    fn predict_proba<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let probabilities = self
+            .fitted("predict_proba()")?
+            .predict_probabilities(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(probabilities.into_pyarray(py))
+    }
+
+    /// Returns the observed classes in sorted order (matching the column
+    /// order of `predict_proba`).
+    #[getter]
+    fn classes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let classes = self.fitted("reading classes")?.classes().to_vec();
+        Ok(classes.into_pyarray(py))
+    }
+
+    /// Returns the fitted coefficients, one row per class and one column per
+    /// input feature.
+    #[getter]
+    fn coefficients<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = self.fitted("reading coefficients")?;
+        Ok(fitted.coefficients().clone().into_pyarray(py))
+    }
+
+    /// Returns the fitted intercepts, one per class.
+    #[getter]
+    fn intercepts<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted("reading intercepts")?;
+        Ok(fitted.intercepts().clone().into_pyarray(py))
+    }
+}
