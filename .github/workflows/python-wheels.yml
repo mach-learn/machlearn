@@ -1,0 +1,123 @@
+name: Python wheels
+
+# Builds and tests the mach_learn distributions. It does not publish them:
+# download the "mach_learn-dist" artifact from the finished run.
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "python/**"
+      - "crates/**"
+      - "src/**"
+      - "Cargo.toml"
+      - ".github/workflows/python-wheels.yml"
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "python/**"
+      - ".github/workflows/python-wheels.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-wheels-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the source distribution
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+          working-directory: python
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-sdist
+          path: python/dist/*.tar.gz
+          if-no-files-found: error
+
+  # Wheels are built from the source distribution, not the checkout. That
+  # proves the sdist is complete, and avoids the licence symlinks in python/,
+  # which git on Windows checks out as plain text files.
+  wheels:
+    name: wheel (${{ matrix.name }})
+    needs: sdist
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not ubuntu-latest: Ubuntu 26.04 has no Python 3.9 to test with.
+          - { name: linux-x86_64, runner: ubuntu-24.04, target: x86_64 }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64 }
+          - { name: macos-x86_64, runner: macos-15-intel, target: x86_64 }
+          - { name: macos-arm64, runner: macos-15, target: aarch64 }
+          - { name: windows-x64, runner: windows-latest, target: x64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-sdist
+          path: sdist
+      - name: Unpack the source distribution
+        run: |
+          mkdir package
+          cd sdist
+          tar xzf ./*.tar.gz -C ../package --strip-components=1
+      - name: Build the wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --locked --out dist
+          working-directory: package
+      # One abi3 wheel serves every Python version, so test the oldest and
+      # the newest.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.9"
+      - name: Test on Python 3.9
+        run: |
+          python -m pip install pytest package/dist/*.whl
+          python -m pytest python/tests -v
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Test on Python 3.14
+        run: |
+          python -m pip install pytest package/dist/*.whl
+          python -m pytest python/tests -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.name }}
+          path: package/dist/*.whl
+          if-no-files-found: error
+
+  collect:
+    needs: wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Check the package metadata
+        run: pipx run twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mach_learn-dist
+          path: dist/*
+          if-no-files-found: error

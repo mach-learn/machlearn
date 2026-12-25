@@ -15,7 +15,7 @@ mod weights;
 use pyo3::prelude::*;
 
 #[pymodule]
-fn machlearn(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<dataset::PyDataset>()?;
     m.add_class::<linear::PyLinearRegression>()?;
     m.add_class::<linear::PyLogisticRegression>()?;

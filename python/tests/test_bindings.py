@@ -1,4 +1,4 @@
-"""End-to-end tests for the machlearn PyO3 bindings.
+"""End-to-end tests for the mach_learn PyO3 bindings.
 
 These exercise the compiled extension (install it first with
 ``maturin develop`` from the ``python/`` directory), covering every bound
@@ -8,7 +8,7 @@ class/function so the bindings don't silently rot as the Rust API evolves.
 import numpy as np
 import pytest
 
-import machlearn
+import mach_learn
 
 REG_RECORDS = np.array([[1.0, 2.0], [2.0, 1.0], [3.0, 4.0], [4.0, 3.0]])
 REG_TARGETS = np.array([9.0, 8.0, 19.0, 18.0])  # = 2 * col0 + 3 * col1 + 1
@@ -20,40 +20,40 @@ CLF_TARGETS = np.array([0, 0, 1, 1, 0, 1], dtype=np.int64)
 
 
 def test_dataset_and_train_test_split():
-    dataset = machlearn.Dataset(REG_RECORDS, REG_TARGETS)
+    dataset = mach_learn.Dataset(REG_RECORDS, REG_TARGETS)
     assert dataset.shape == (4, 2)
     np.testing.assert_allclose(dataset.records, REG_RECORDS)
     np.testing.assert_allclose(dataset.targets, REG_TARGETS)
 
-    train, test = machlearn.train_test_split(dataset, 0.25, seed=7, shuffle=True)
+    train, test = mach_learn.train_test_split(dataset, 0.25, seed=7, shuffle=True)
     assert train.shape[0] + test.shape[0] == 4
 
 
 def test_linear_regression():
-    dataset = machlearn.Dataset(REG_RECORDS, REG_TARGETS)
-    model = machlearn.LinearRegression()
+    dataset = mach_learn.Dataset(REG_RECORDS, REG_TARGETS)
+    model = mach_learn.LinearRegression()
     model.fit(dataset)
     predictions = model.predict(REG_RECORDS)
-    assert machlearn.r2_score(REG_TARGETS, predictions) > 0.99
+    assert mach_learn.r2_score(REG_TARGETS, predictions) > 0.99
 
     with pytest.raises(RuntimeError):
-        machlearn.LinearRegression().predict(REG_RECORDS)
+        mach_learn.LinearRegression().predict(REG_RECORDS)
 
 
 @pytest.mark.parametrize(
     "make_model",
     [
-        lambda: machlearn.RidgeRegression(alpha=0.5),
-        lambda: machlearn.LassoRegression(alpha=0.1),
-        lambda: machlearn.ElasticNetRegression(alpha=0.1, l1_ratio=0.5),
-        lambda: machlearn.DecisionTreeRegressor(),
-        lambda: machlearn.RandomForestRegressor(n_estimators=10),
-        lambda: machlearn.KNeighborsRegressor(3),
-        lambda: machlearn.GradientBoostingRegressor(n_estimators=20, max_depth=2),
+        lambda: mach_learn.RidgeRegression(alpha=0.5),
+        lambda: mach_learn.LassoRegression(alpha=0.1),
+        lambda: mach_learn.ElasticNetRegression(alpha=0.1, l1_ratio=0.5),
+        lambda: mach_learn.DecisionTreeRegressor(),
+        lambda: mach_learn.RandomForestRegressor(n_estimators=10),
+        lambda: mach_learn.KNeighborsRegressor(3),
+        lambda: mach_learn.GradientBoostingRegressor(n_estimators=20, max_depth=2),
     ],
 )
 def test_dataset_based_regressors_fit_predict(make_model):
-    dataset = machlearn.Dataset(REG_RECORDS, REG_TARGETS)
+    dataset = mach_learn.Dataset(REG_RECORDS, REG_TARGETS)
     model = make_model()
     model.fit(dataset)
     predictions = model.predict(REG_RECORDS)
@@ -64,28 +64,28 @@ def test_dataset_based_regressors_fit_predict(make_model):
 @pytest.mark.parametrize(
     "make_model",
     [
-        lambda: machlearn.LogisticRegression(),
-        lambda: machlearn.DecisionTreeClassifier(max_depth=3),
-        lambda: machlearn.RandomForestClassifier(n_estimators=10, max_depth=3),
-        lambda: machlearn.KNeighborsClassifier(3),
-        lambda: machlearn.GaussianNaiveBayes(),
-        lambda: machlearn.MultinomialNaiveBayes(),
-        lambda: machlearn.LinearDiscriminantAnalysis(),
-        lambda: machlearn.GradientBoostingClassifier(n_estimators=20, max_depth=2),
-        lambda: machlearn.AdaBoostClassifier(n_estimators=10),
+        lambda: mach_learn.LogisticRegression(),
+        lambda: mach_learn.DecisionTreeClassifier(max_depth=3),
+        lambda: mach_learn.RandomForestClassifier(n_estimators=10, max_depth=3),
+        lambda: mach_learn.KNeighborsClassifier(3),
+        lambda: mach_learn.GaussianNaiveBayes(),
+        lambda: mach_learn.MultinomialNaiveBayes(),
+        lambda: mach_learn.LinearDiscriminantAnalysis(),
+        lambda: mach_learn.GradientBoostingClassifier(n_estimators=20, max_depth=2),
+        lambda: mach_learn.AdaBoostClassifier(n_estimators=10),
     ],
 )
 def test_raw_array_classifiers_fit_predict(make_model):
     model = make_model()
     model.fit(CLF_RECORDS, CLF_TARGETS)
     predictions = model.predict(CLF_RECORDS)
-    assert machlearn.accuracy_score(CLF_TARGETS, predictions) == 1.0
+    assert mach_learn.accuracy_score(CLF_TARGETS, predictions) == 1.0
 
 
 def test_multiclass_gradient_boosting_classifier():
     records = np.array([[0.0], [0.5], [1.0], [5.0], [5.5], [6.0], [10.0], [10.5], [11.0]])
     targets = np.array([3, 3, 3, 7, 7, 7, 9, 9, 9], dtype=np.int64)
-    model = machlearn.MulticlassGradientBoostingClassifier(n_estimators=20, max_depth=2)
+    model = mach_learn.MulticlassGradientBoostingClassifier(n_estimators=20, max_depth=2)
     with pytest.raises(RuntimeError):
         model.predict(records)
     model.fit(records, targets)
@@ -101,14 +101,14 @@ def test_bernoulli_naive_bayes():
     # default threshold of 0.0 would binarize every value in CLF_RECORDS
     # (all positive) to 1, making the classes indistinguishable. Use a
     # threshold that actually separates the two clusters.
-    model = machlearn.BernoulliNaiveBayes(binarize=2.5)
+    model = mach_learn.BernoulliNaiveBayes(binarize=2.5)
     model.fit(CLF_RECORDS, CLF_TARGETS)
     predictions = model.predict(CLF_RECORDS)
-    assert machlearn.accuracy_score(CLF_TARGETS, predictions) == 1.0
+    assert mach_learn.accuracy_score(CLF_TARGETS, predictions) == 1.0
 
 
 def test_logistic_regression_extras():
-    model = machlearn.LogisticRegression()
+    model = mach_learn.LogisticRegression()
     model.fit(CLF_RECORDS, CLF_TARGETS)
     assert model.classes == (0, 1)
     proba = model.predict_proba(CLF_RECORDS)
@@ -119,14 +119,14 @@ def test_logistic_regression_extras():
 
 
 def test_kmeans():
-    model = machlearn.KMeans(n_clusters=2)
+    model = mach_learn.KMeans(n_clusters=2)
     model.fit(CLF_RECORDS)
     labels = model.predict(CLF_RECORDS)
     assert len(set(labels.tolist())) == 2
 
 
 def test_dbscan():
-    model = machlearn.DBSCAN(eps=1.0, min_samples=2)
+    model = mach_learn.DBSCAN(eps=1.0, min_samples=2)
     model.fit(CLF_RECORDS)
     assert model.n_clusters() == 2
     labels = model.labels()
@@ -134,7 +134,7 @@ def test_dbscan():
 
 
 def test_gaussian_mixture():
-    model = machlearn.GaussianMixture(n_components=2)
+    model = mach_learn.GaussianMixture(n_components=2)
     model.fit(CLF_RECORDS)
     labels = model.predict(CLF_RECORDS)
     proba = model.predict_proba(CLF_RECORDS)
@@ -146,7 +146,7 @@ def test_pca():
     records = np.array(
         [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 10.0], [2.0, 1.0, 0.0]]
     )
-    pca = machlearn.PCA(n_components=2)
+    pca = mach_learn.PCA(n_components=2)
     projected = pca.fit_transform(records)
     assert projected.shape == (4, 2)
     assert pca.explained_variance_ratio.shape == (2,)
@@ -154,30 +154,30 @@ def test_pca():
 
 
 def test_standard_scaler():
-    scaler = machlearn.StandardScaler()
+    scaler = mach_learn.StandardScaler()
     scaled = scaler.fit_transform(REG_RECORDS)
     np.testing.assert_allclose(scaled.mean(axis=0), 0.0, atol=1e-9)
 
     with pytest.raises(RuntimeError):
-        machlearn.StandardScaler().transform(REG_RECORDS)
+        mach_learn.StandardScaler().transform(REG_RECORDS)
 
 
 def test_simple_imputer():
     raw = np.array([[1.0, np.nan], [3.0, 2.0], [5.0, 4.0]])
-    imputer = machlearn.SimpleImputer.mean()
+    imputer = mach_learn.SimpleImputer.mean()
     clean = imputer.fit_transform(raw)
     assert not np.isnan(clean).any()
     np.testing.assert_allclose(imputer.fill_values, [3.0, 3.0])
 
 
 def test_polynomial_features():
-    poly = machlearn.PolynomialFeatures(degree=2)
+    poly = mach_learn.PolynomialFeatures(degree=2)
     expanded = poly.fit_transform(np.array([[1.0, 2.0], [3.0, 4.0]]))
     assert expanded.shape == (2, 6)
 
 
 def test_label_encoder():
-    encoder = machlearn.LabelEncoder()
+    encoder = mach_learn.LabelEncoder()
     encoder.fit(["cat", "dog", "cat", "bird"])
     codes = encoder.transform(["dog", "bird"])
     assert codes.tolist() == [2, 0]
@@ -186,7 +186,7 @@ def test_label_encoder():
 
 
 def test_one_hot_encoder():
-    encoder = machlearn.OneHotEncoder()
+    encoder = mach_learn.OneHotEncoder()
     encoder.fit(["cat", "dog", "bird"])
     onehot = encoder.transform(["dog", "cat"])
     assert onehot.shape == (2, 3)
@@ -198,12 +198,12 @@ def test_classification_metrics():
     predicted = np.array([0, 0, 1, 0, 0, 1], dtype=np.int64)
     proba = np.array([0.1, 0.2, 0.8, 0.4, 0.3, 0.9])
 
-    assert 0.0 <= machlearn.precision_score(actual, predicted) <= 1.0
-    assert 0.0 <= machlearn.recall_score(actual, predicted) <= 1.0
-    assert 0.0 <= machlearn.f1_score(actual, predicted) <= 1.0
-    assert machlearn.roc_auc_score(actual, proba, 1) == 1.0
+    assert 0.0 <= mach_learn.precision_score(actual, predicted) <= 1.0
+    assert 0.0 <= mach_learn.recall_score(actual, predicted) <= 1.0
+    assert 0.0 <= mach_learn.f1_score(actual, predicted) <= 1.0
+    assert mach_learn.roc_auc_score(actual, proba, 1) == 1.0
 
-    counts, classes = machlearn.confusion_matrix(actual, predicted)
+    counts, classes = mach_learn.confusion_matrix(actual, predicted)
     assert counts.shape == (2, 2)
     assert classes.tolist() == [0, 1]
 
@@ -211,14 +211,14 @@ def test_classification_metrics():
 def test_regression_metrics():
     actual = np.array([1.0, 2.0, 3.0])
     predicted = np.array([1.1, 1.9, 3.2])
-    assert machlearn.mean_squared_error(actual, predicted) == pytest.approx(
+    assert mach_learn.mean_squared_error(actual, predicted) == pytest.approx(
         0.02, abs=1e-9
     )
-    assert machlearn.r2_score(actual, predicted) > 0.9
+    assert mach_learn.r2_score(actual, predicted) > 0.9
 
 
 def test_kfold():
-    folds = machlearn.KFold(n_splits=3, shuffle=True, seed=7).split(9)
+    folds = mach_learn.KFold(n_splits=3, shuffle=True, seed=7).split(9)
     assert len(folds) == 3
     for train_idx, test_idx in folds:
         assert len(train_idx) + len(test_idx) == 9
@@ -227,7 +227,7 @@ def test_kfold():
 
 def test_stratified_kfold():
     targets = [0, 0, 0, 1, 1, 1, 1, 1, 1]
-    folds = machlearn.StratifiedKFold(n_splits=3, seed=7).split(targets)
+    folds = mach_learn.StratifiedKFold(n_splits=3, seed=7).split(targets)
     assert len(folds) == 3
     for train_idx, test_idx in folds:
         assert len(train_idx) + len(test_idx) == 9
@@ -238,11 +238,11 @@ def test_manual_cross_validation_with_kfold():
     targets = records.flatten() * 2 + 1
 
     scores = []
-    for train_idx, test_idx in machlearn.KFold(n_splits=3, seed=7).split(9):
-        model = machlearn.LinearRegression()
-        model.fit(machlearn.Dataset(records[train_idx], targets[train_idx]))
+    for train_idx, test_idx in mach_learn.KFold(n_splits=3, seed=7).split(9):
+        model = mach_learn.LinearRegression()
+        model.fit(mach_learn.Dataset(records[train_idx], targets[train_idx]))
         predictions = model.predict(records[test_idx])
-        scores.append(machlearn.r2_score(targets[test_idx], predictions))
+        scores.append(mach_learn.r2_score(targets[test_idx], predictions))
 
     assert all(score > 0.99 for score in scores)
 
@@ -250,18 +250,18 @@ def test_manual_cross_validation_with_kfold():
 @pytest.mark.parametrize(
     "make_model",
     [
-        lambda: machlearn.LinearRegression(),
-        lambda: machlearn.RidgeRegression(alpha=0.5),
-        lambda: machlearn.LassoRegression(alpha=0.1),
-        lambda: machlearn.ElasticNetRegression(alpha=0.1, l1_ratio=0.5),
-        lambda: machlearn.DecisionTreeRegressor(max_depth=1),
-        lambda: machlearn.RandomForestRegressor(n_estimators=10),
-        lambda: machlearn.GradientBoostingRegressor(n_estimators=5, max_depth=1),
+        lambda: mach_learn.LinearRegression(),
+        lambda: mach_learn.RidgeRegression(alpha=0.5),
+        lambda: mach_learn.LassoRegression(alpha=0.1),
+        lambda: mach_learn.ElasticNetRegression(alpha=0.1, l1_ratio=0.5),
+        lambda: mach_learn.DecisionTreeRegressor(max_depth=1),
+        lambda: mach_learn.RandomForestRegressor(n_estimators=10),
+        lambda: mach_learn.GradientBoostingRegressor(n_estimators=5, max_depth=1),
     ],
 )
 def test_regressors_accept_sample_weight(make_model):
     records = np.array([[1.0], [2.0], [3.0], [4.0], [5.0]])
-    dataset = machlearn.Dataset(records, np.array([1.0, 3.0, 2.0, 9.0, 4.0]))
+    dataset = mach_learn.Dataset(records, np.array([1.0, 3.0, 2.0, 9.0, 4.0]))
     plain, unit, weighted = make_model(), make_model(), make_model()
     plain.fit(dataset)
     unit.fit(dataset, sample_weight=np.ones(5))
@@ -275,11 +275,11 @@ def test_regressors_accept_sample_weight(make_model):
 @pytest.mark.parametrize(
     "make_model",
     [
-        lambda **options: machlearn.LogisticRegression(**options),
-        lambda **options: machlearn.DecisionTreeClassifier(max_depth=1, **options),
-        lambda **options: machlearn.RandomForestClassifier(n_estimators=25, **options),
-        lambda **options: machlearn.GradientBoostingClassifier(max_depth=1, **options),
-        lambda **options: machlearn.AdaBoostClassifier(n_estimators=1, **options),
+        lambda **options: mach_learn.LogisticRegression(**options),
+        lambda **options: mach_learn.DecisionTreeClassifier(max_depth=1, **options),
+        lambda **options: mach_learn.RandomForestClassifier(n_estimators=25, **options),
+        lambda **options: mach_learn.GradientBoostingClassifier(max_depth=1, **options),
+        lambda **options: mach_learn.AdaBoostClassifier(n_estimators=1, **options),
     ],
 )
 def test_binary_classifiers_accept_weights(make_model):
@@ -304,7 +304,7 @@ def test_binary_classifiers_accept_weights(make_model):
 def test_multiclass_gradient_boosting_accepts_weights():
     records = np.array([[0.0]] * 4 + [[1.0]] * 3 + [[1.0]] * 2)
     targets = np.array([0] * 4 + [1] * 3 + [2] * 2, dtype=np.int64)
-    model = machlearn.MulticlassGradientBoostingClassifier(n_estimators=10)
+    model = mach_learn.MulticlassGradientBoostingClassifier(n_estimators=10)
     model.fit(records, targets)
     assert model.predict(np.array([[1.0]]))[0] == 1
     model.fit(records, targets, sample_weight=np.where(targets == 2, 5.0, 1.0))
@@ -314,9 +314,9 @@ def test_multiclass_gradient_boosting_accepts_weights():
 @pytest.mark.parametrize(
     "make_model",
     [
-        lambda: machlearn.GaussianNaiveBayes(),
-        lambda: machlearn.MultinomialNaiveBayes(),
-        lambda: machlearn.BernoulliNaiveBayes(binarize=2.0),
+        lambda: mach_learn.GaussianNaiveBayes(),
+        lambda: mach_learn.MultinomialNaiveBayes(),
+        lambda: mach_learn.BernoulliNaiveBayes(binarize=2.0),
     ],
 )
 def test_naive_bayes_accepts_sample_weight(make_model):
@@ -352,20 +352,20 @@ def test_metrics_accept_sample_weight():
             metric(left, right, *rest, sample_weight=np.ones(3))
 
     for metric in (
-        machlearn.accuracy_score,
-        machlearn.precision_score,
-        machlearn.recall_score,
-        machlearn.f1_score,
+        mach_learn.accuracy_score,
+        mach_learn.precision_score,
+        mach_learn.recall_score,
+        mach_learn.f1_score,
     ):
         check(metric, actual, predicted)
-    check(machlearn.mean_squared_error, values, estimates)
-    check(machlearn.r2_score, values, estimates)
-    check(machlearn.roc_auc_score, actual, scores, 1)
+    check(mach_learn.mean_squared_error, values, estimates)
+    check(mach_learn.r2_score, values, estimates)
+    check(mach_learn.roc_auc_score, actual, scores, 1)
 
-    counts, classes = machlearn.confusion_matrix(
+    counts, classes = mach_learn.confusion_matrix(
         actual, predicted, sample_weight=weights
     )
     np.testing.assert_array_equal(counts, [[1.0, 2.0], [4.0, 1.0]])
     np.testing.assert_array_equal(classes, [0, 1])
     assert counts.dtype == np.float64
-    assert machlearn.confusion_matrix(actual, predicted)[0].dtype == np.int64
+    assert mach_learn.confusion_matrix(actual, predicted)[0].dtype == np.int64

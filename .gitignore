@@ -8,6 +8,8 @@ python/dist/
 python/.venv/
 python/.pytest_cache/
 python/tests/__pycache__/
+python/python/mach_learn/*.dSYM/
+python/python/mach_learn/__pycache__/
 *.so
 
 # Coding Agent
