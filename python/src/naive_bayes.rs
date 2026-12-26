@@ -2,7 +2,7 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2}
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
-use crate::error::to_py_err;
+use crate::error::{require_fitted, to_py_err};
 
 /// Gaussian Naive Bayes classification.
 ///
@@ -89,6 +89,28 @@ impl PyGaussianNaiveBayes {
             .ok_or_else(|| PyRuntimeError::new_err("call fit() before reading classes"))?;
         let classes = ndarray::Array1::from_vec(fitted.classes().to_vec());
         Ok(classes.into_pyarray(py))
+    }
+
+    /// Returns the prior probability of each class, in `classes` order.
+    #[getter]
+    fn class_priors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading class_priors")?;
+        Ok(fitted.class_priors().into_pyarray(py))
+    }
+
+    /// Returns one row of feature means per class.
+    #[getter]
+    fn means<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading means")?;
+        Ok(fitted.means().clone().into_pyarray(py))
+    }
+
+    /// Returns one row of feature variances per class, including the
+    /// `var_smoothing` term.
+    #[getter]
+    fn variances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading variances")?;
+        Ok(fitted.variances().clone().into_pyarray(py))
     }
 }
 
@@ -177,6 +199,20 @@ impl PyMultinomialNaiveBayes {
         let classes = ndarray::Array1::from_vec(fitted.classes().to_vec());
         Ok(classes.into_pyarray(py))
     }
+
+    /// Returns the prior probability of each class, in `classes` order.
+    #[getter]
+    fn class_priors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading class_priors")?;
+        Ok(fitted.class_priors().into_pyarray(py))
+    }
+
+    /// Returns one row of feature log-probabilities per class.
+    #[getter]
+    fn feature_log_prob<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading feature_log_prob")?;
+        Ok(fitted.feature_log_prob().clone().into_pyarray(py))
+    }
 }
 
 /// Bernoulli Naive Bayes classification (for binary/binarized features).
@@ -263,5 +299,20 @@ impl PyBernoulliNaiveBayes {
             .ok_or_else(|| PyRuntimeError::new_err("call fit() before reading classes"))?;
         let classes = ndarray::Array1::from_vec(fitted.classes().to_vec());
         Ok(classes.into_pyarray(py))
+    }
+
+    /// Returns the prior probability of each class, in `classes` order.
+    #[getter]
+    fn class_priors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading class_priors")?;
+        Ok(fitted.class_priors().into_pyarray(py))
+    }
+
+    /// Returns one row per class with the log-probability that each feature is
+    /// present.
+    #[getter]
+    fn feature_log_prob<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading feature_log_prob")?;
+        Ok(fitted.feature_log_prob().clone().into_pyarray(py))
     }
 }

@@ -1,9 +1,9 @@
-use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
-use crate::error::to_py_err;
+use crate::error::{require_fitted, to_py_err};
 use crate::options::{MaxFeatures, parse_class_weight, parse_max_features};
 
 /// CART-style decision-tree regression.
@@ -148,6 +148,29 @@ impl PyDecisionTreeClassifier {
             PyRuntimeError::new_err("call fit() before reading feature_importances")
         })?;
         Ok(fitted.feature_importances().into_pyarray(py))
+    }
+
+    /// Predicts one probability column per class, in `classes` order: the
+    /// weighted share of each class in the leaf a row reaches.
+    fn predict_proba<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "predict_proba()")?;
+        let probabilities = fitted
+            .predict_probabilities(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(probabilities.into_pyarray(py))
+    }
+
+    /// Returns the observed classes in sorted order (matching the column
+    /// order of `predict_proba`).
+    #[getter]
+    fn classes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let fitted = require_fitted(&self.fitted, "reading classes")?;
+        let classes = ndarray::Array1::from_vec(fitted.classes().to_vec());
+        Ok(classes.into_pyarray(py))
     }
 }
 
@@ -307,5 +330,27 @@ impl PyRandomForestClassifier {
             PyRuntimeError::new_err("call fit() before reading feature_importances")
         })?;
         Ok(fitted.feature_importances().into_pyarray(py))
+    }
+
+    /// Predicts one probability column per class, in `classes` order.
+    fn predict_proba<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "predict_proba()")?;
+        let probabilities = fitted
+            .predict_probabilities(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(probabilities.into_pyarray(py))
+    }
+
+    /// Returns the observed classes in sorted order (matching the column
+    /// order of `predict_proba`).
+    #[getter]
+    fn classes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let fitted = require_fitted(&self.fitted, "reading classes")?;
+        let classes = ndarray::Array1::from_vec(fitted.classes().to_vec());
+        Ok(classes.into_pyarray(py))
     }
 }
