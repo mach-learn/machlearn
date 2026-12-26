@@ -118,5 +118,5 @@ fn needs_a_training_row_in_the_first_fold() {
 fn folds_saved_without_unused_rows_still_load() {
     let fold: Fold = serde_json::from_str(r#"{"train_indices":[0,1],"test_indices":[2]}"#).unwrap();
     assert_eq!(fold.test_indices(), [2]);
-    assert!(fold.unused_indices().is_empty());
+    assert_eq!(fold.unused_indices(), [0_usize; 0]);
 }
