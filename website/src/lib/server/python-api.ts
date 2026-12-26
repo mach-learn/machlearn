@@ -30,7 +30,7 @@ const groups: [title: string, id: string, files: string[]][] = [
 	['Data', 'data', ['dataset']],
 	['Preprocessing', 'preprocessing', ['preprocessing', 'feature_selection', 'pipeline']],
 	['Linear models', 'linear-models', ['linear']],
-	['Trees and ensembles', 'trees', ['trees', 'boosting']],
+	['Trees and ensembles', 'trees', ['trees', 'boosting', 'hist_boosting']],
 	['Neighbors and naive Bayes', 'neighbors', ['neighbors', 'naive_bayes']],
 	['Clustering and decomposition', 'clustering', ['cluster', 'decomposition']],
 	['Model selection', 'model-selection', ['model_selection', 'evaluation']],

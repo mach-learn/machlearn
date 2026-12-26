@@ -4,12 +4,13 @@
 use machlearn::{
     AdaBoostClassifier, BernoulliNaiveBayes, DBSCAN, Dataset, DecisionTreeRegressor,
     ElasticNetRegression, GaussianMixture, GradientBoostingClassifier, GradientBoostingRegressor,
-    GroupKFold, KFold, KMeans, LassoRegression, LinearDiscriminantAnalysis, MinMaxScaler,
-    MulticlassGradientBoostingClassifier, MultinomialNaiveBayes, OneHotEncoder, PolynomialFeatures,
-    PrincipalComponentAnalysis, ScoreDirection, SelectKBest, SplitOptions, StandardScaler,
-    TimeSeriesSplit, VarianceThreshold, accuracy_score, f_regression, learning_curve,
-    mean_absolute_error, mean_squared_error, multiclass_log_loss, permutation_importance,
-    roc_auc_score_ovr, root_mean_squared_error, train_test_split, validation_curve,
+    GroupKFold, HistGradientBoostingRegressor, KFold, KMeans, LassoRegression,
+    LinearDiscriminantAnalysis, MinMaxScaler, MulticlassGradientBoostingClassifier,
+    MultinomialNaiveBayes, OneHotEncoder, PolynomialFeatures, PrincipalComponentAnalysis,
+    ScoreDirection, SelectKBest, SplitOptions, StandardScaler, TimeSeriesSplit, VarianceThreshold,
+    accuracy_score, f_regression, learning_curve, mean_absolute_error, mean_squared_error,
+    multiclass_log_loss, permutation_importance, roc_auc_score_ovr, root_mean_squared_error,
+    train_test_split, validation_curve,
 };
 use ndarray::{Array1, Array2};
 use proptest::prelude::*;
@@ -360,6 +361,34 @@ proptest! {
                 prop_assert!((-1.0e-9..=1.0 + 1.0e-9).contains(&value));
             }
         }
+    }
+
+    /// No iteration of histogram boosting may
+    /// raise the squared error, with or without missing values.
+    #[test]
+    fn hist_gradient_boosting_never_raises_training_loss(
+        mut records in matrix_strategy(4, 40, 1, 4),
+        missing_every in 2_usize..7,
+    ) {
+        for (index, value) in records.iter_mut().enumerate() {
+            if index % missing_every == 0 {
+                *value = f64::NAN;
+            }
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let targets = Array1::from_shape_fn(records.nrows(), |row| (row as f64).sin() * 10.0);
+
+        let model = HistGradientBoostingRegressor::new()
+            .with_max_iterations(10)
+            .unwrap()
+            .with_min_samples_leaf(1)
+            .unwrap()
+            .fit_with_missing(records.view(), targets.view())
+            .unwrap();
+
+        prop_assert!(model.training_losses().windows(2).all(|pair| pair[1] <= pair[0] + 1e-9));
+        let predictions = model.predict(records.view()).unwrap();
+        prop_assert!(predictions.iter().all(|value| value.is_finite()));
     }
 
     /// Gradient-boosted regression predictions are always finite, for

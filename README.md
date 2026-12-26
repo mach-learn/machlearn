@@ -52,6 +52,8 @@ The current foundation provides:
 - Gaussian Naive Bayes classification with configurable variance smoothing;
 - CART-style decision-tree classification and regression with feature importances;
 - bootstrap-aggregated random forests with per-split feature subsampling;
+- histogram-based gradient boosting for regression and classification, with
+  missing values and early stopping;
 - sample weights for linear models, trees, forests, boosting, Naive Bayes, the
   evaluation metrics, cross-validation, and hyperparameter search, plus
   balanced class weights for all of those classifiers except Naive Bayes;
@@ -109,8 +111,11 @@ Development progress and pending milestones are maintained in `TODO.md`.
 
 ## Missing-value policy
 
-`NaN` is the only supported missing-value marker. `Dataset`, scalers, and model
-inputs reject it by default; first fit and apply `SimpleImputer` to raw arrays.
+`NaN` is the only supported missing-value marker. `Dataset`, scalers, and most
+model inputs reject it; first fit and apply `SimpleImputer` to raw arrays. The
+exception is `HistGradientBoostingRegressor` and
+`HistGradientBoostingClassifier`, which learn from missing values through
+`fit_with_missing` and accept them when predicting.
 Positive and negative infinity are invalid everywhere. Mean, median, and finite
 constant imputation strategies are available.
 

@@ -8,10 +8,10 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use machlearn::{
     AdaBoostClassifier, BernoulliNaiveBayes, DBSCAN, Dataset, DecisionTreeClassifier,
     DecisionTreeRegressor, ElasticNetRegression, GaussianMixture, GradientBoostingClassifier,
-    GradientBoostingRegressor, KMeans, KNeighborsClassifier, LassoRegression,
-    LinearDiscriminantAnalysis, LinearRegression, LogisticRegression, MultinomialNaiveBayes,
-    RandomForestClassifier, RidgeRegression, ScoreDirection, mean_squared_error,
-    permutation_importance,
+    GradientBoostingRegressor, HistGradientBoostingRegressor, KMeans, KNeighborsClassifier,
+    LassoRegression, LinearDiscriminantAnalysis, LinearRegression, LogisticRegression,
+    MultinomialNaiveBayes, RandomForestClassifier, RidgeRegression, ScoreDirection,
+    mean_squared_error, permutation_importance,
 };
 use ndarray::{Array1, Array2};
 
@@ -151,6 +151,19 @@ fn bench_gradient_boosting_classifier_fit(c: &mut Criterion) {
     });
 }
 
+fn bench_hist_gradient_boosting_regressor_fit(c: &mut Criterion) {
+    let dataset = synthetic_regression_dataset(10_000, 8);
+    let estimator = HistGradientBoostingRegressor::new()
+        .with_max_iterations(20)
+        .unwrap();
+    c.bench_function(
+        "hist_gradient_boosting_regressor_fit_10000x8_20trees",
+        |b| {
+            b.iter(|| estimator.fit(black_box(&dataset)).unwrap());
+        },
+    );
+}
+
 fn bench_adaboost_classifier_fit(c: &mut Criterion) {
     let dataset = synthetic_classification_dataset(300, 8);
     let estimator = AdaBoostClassifier::new().with_n_estimators(20).unwrap();
@@ -219,6 +232,7 @@ criterion_group!(
     bench_random_forest_fit,
     bench_gradient_boosting_regressor_fit,
     bench_gradient_boosting_classifier_fit,
+    bench_hist_gradient_boosting_regressor_fit,
     bench_adaboost_classifier_fit,
     bench_permutation_importance,
     bench_kmeans_fit,

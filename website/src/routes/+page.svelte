@@ -32,6 +32,8 @@
 				['Gradient boosting classifier', 'gradient_boosting_classifier'],
 				['Multiclass gradient boosting', 'multiclass_gradient_boosting_classifier'],
 				['Gradient boosting regressor', 'gradient_boosting_regressor'],
+				['Histogram boosting classifier', 'hist_gradient_boosting_classifier'],
+				['Histogram boosting regressor', 'hist_gradient_boosting_regressor'],
 				['AdaBoost', 'adaboost_classifier']
 			]
 		},

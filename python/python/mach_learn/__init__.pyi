@@ -266,6 +266,73 @@ class MulticlassGradientBoostingClassifier:
     @property
     def classes(self) -> NDArray[np.int64]: ...
 
+class HistGradientBoostingRegressor:
+    def __init__(
+        self,
+        max_iterations: int = 100,
+        learning_rate: float = 0.1,
+        max_leaf_nodes: int = 31,
+        *,
+        max_depth: int | None = None,
+        min_samples_leaf: int = 20,
+        l2_regularization: float = 0.0,
+        max_bins: int = 255,
+        early_stopping: bool = False,
+        validation_fraction: float = 0.1,
+        patience: int = 10,
+        tolerance: float = 1e-7,
+        seed: int = 0,
+    ) -> None: ...
+    def fit(
+        self,
+        data: Dataset | NDArray[np.float64],
+        targets: NDArray[np.float64] | None = None,
+        *,
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def n_iterations(self) -> int: ...
+    @property
+    def training_losses(self) -> NDArray[np.float64]: ...
+    @property
+    def validation_losses(self) -> NDArray[np.float64]: ...
+
+class HistGradientBoostingClassifier:
+    def __init__(
+        self,
+        max_iterations: int = 100,
+        learning_rate: float = 0.1,
+        max_leaf_nodes: int = 31,
+        class_weight: Literal["balanced"] | None = None,
+        *,
+        max_depth: int | None = None,
+        min_samples_leaf: int = 20,
+        l2_regularization: float = 0.0,
+        max_bins: int = 255,
+        early_stopping: bool = False,
+        validation_fraction: float = 0.1,
+        patience: int = 10,
+        tolerance: float = 1e-7,
+        seed: int = 0,
+    ) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
+    def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def classes(self) -> NDArray[np.int64]: ...
+    @property
+    def n_iterations(self) -> int: ...
+    @property
+    def training_losses(self) -> NDArray[np.float64]: ...
+    @property
+    def validation_losses(self) -> NDArray[np.float64]: ...
+
 class AdaBoostClassifier:
     def __init__(
         self,
