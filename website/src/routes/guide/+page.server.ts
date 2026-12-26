@@ -2,6 +2,8 @@ import firstModel from '#lib/snippets/first_model.rs?raw';
 import missing from '#lib/snippets/missing.rs?raw';
 import pipeline from '#lib/snippets/pipeline.rs?raw';
 import python from '#lib/snippets/python.py?raw';
+import pythonTune from '#lib/snippets/python_tune.py?raw';
+import validation from '#lib/snippets/validation.rs?raw';
 import { highlight } from '#lib/server/highlight.ts';
 
 export const load = async () => ({
@@ -10,9 +12,8 @@ export const load = async () => ({
 	pipeline: await highlight(pipeline),
 	missing: await highlight(missing),
 	features: await highlight('cargo add machlearn --features csv,parallel', 'shellscript'),
-	pythonBuild: await highlight(
-		'git clone https://github.com/mach-learn/machlearn\ncd machlearn/python\npython3 -m venv .venv\nsource .venv/bin/activate\npip install maturin numpy\nmaturin develop --release',
-		'shellscript'
-	),
-	python: await highlight(python, 'python')
+	pythonInstall: await highlight('pip install machlearn-rs', 'shellscript'),
+	python: await highlight(python, 'python'),
+	pythonTune: await highlight(pythonTune, 'python'),
+	validation: await highlight(validation)
 });

@@ -7,12 +7,18 @@ on:
       - "website/**"
       # Example pages are generated from these files.
       - "examples/**"
+      # The Python API page is generated from these files.
+      - "python/python/**"
+      - "python/src/**"
       - ".github/workflows/pages.yml"
   pull_request:
     branches: [main]
     paths:
       - "website/**"
       - "examples/**"
+      # The Python API page is generated from these files.
+      - "python/python/**"
+      - "python/src/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
 

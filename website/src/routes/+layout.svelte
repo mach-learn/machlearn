@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import favicon from '#lib/assets/favicon.svg';
-	import { CRATES_IO, DOCS_RS, REPO } from '#lib/site.ts';
+	import { CRATES_IO, DOCS_RS, PYPI, REPO } from '#lib/site.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -24,7 +24,10 @@
 		<a href={resolve('/examples')} aria-current={section === 'examples' ? 'page' : undefined}>
 			Examples
 		</a>
-		<a href={DOCS_RS}>API docs</a>
+		<a href={DOCS_RS}>Rust API</a>
+		<a href={resolve('/python')} aria-current={section === 'python' ? 'page' : undefined}>
+			Python API
+		</a>
 		<a href={REPO}>GitHub</a>
 	</nav>
 </header>
@@ -38,6 +41,7 @@
 		<p>MachLearn is pre-1.0. APIs may change between versions, and it isn’t recommended for production yet.</p>
 		<nav aria-label="Project">
 			<a href={CRATES_IO}>crates.io</a>
+			<a href={PYPI}>PyPI</a>
 			<a href="{REPO}/blob/main/TODO.md">Roadmap</a>
 			<a href="{REPO}/blob/main/LICENSE-MIT">MIT</a>
 			<a href="{REPO}/blob/main/LICENSE-APACHE">Apache 2.0</a>

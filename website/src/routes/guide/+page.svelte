@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
-	import { DOCS_RS } from '#lib/site.ts';
+	import { DOCS_RS, REPO } from '#lib/site.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -10,6 +10,7 @@
 		['install', 'Install'],
 		['first-model', 'Fit a model'],
 		['pipelines', 'Pipelines'],
+		['validation', 'Cross-validation'],
 		['missing-values', 'Missing values'],
 		['features', 'Optional features'],
 		['python', 'Python']
@@ -20,7 +21,7 @@
 	<title>Guide · MachLearn</title>
 	<meta
 		name="description"
-		content="Install MachLearn, fit a first model, build pipelines, handle missing values and use the Python bindings."
+		content="Install MachLearn, fit a first model, build pipelines, cross-validate, handle missing values and use it from Python."
 	/>
 </svelte:head>
 
@@ -67,6 +68,37 @@
 			<CodeBlock code={data.pipeline} label="Scale, then fit" />
 		</section>
 
+		<section id="validation">
+			<h2>Cross-validation</h2>
+			<p>
+				One split can be lucky. Cross-validation fits a new model on each fold and gives you one score
+				per fold.
+			</p>
+			<CodeBlock code={data.validation} label="Score a model on five folds" />
+			<p>Choose the splitter that matches your data:</p>
+			<div class="scroll-x">
+				<table>
+					<thead><tr><th>Splitter</th><th>Use it when</th></tr></thead>
+					<tbody>
+						<tr><td><code>KFold</code></td><td>Rows are independent of each other</td></tr>
+						<tr><td><code>StratifiedKFold</code></td><td>Every fold should keep the class proportions</td></tr>
+						<tr><td><code>GroupKFold</code></td><td>Several rows belong to the same person or device</td></tr>
+						<tr><td><code>TimeSeriesSplit</code></td><td>Rows are in time order, and you predict the future</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<p>
+				The same folds work with <a href={resolve('/examples/[name]', { name: 'grid_search' })}>grid
+				search</a>, randomized search and learning curves. To compare classifiers by ROC AUC or log
+				loss, <a href={resolve('/examples/[name]', { name: 'probability_scoring' })}>score their
+				probabilities</a>.
+			</p>
+			<p class="muted">
+				<code>GroupKFold</code>, <code>TimeSeriesSplit</code> and probability scoring were added after
+				Rust 0.2.0 and Python 0.3.0. Until the next releases, use them from the repository.
+			</p>
+		</section>
+
 		<section id="missing-values">
 			<h2>Missing values</h2>
 			<p>
@@ -101,20 +133,30 @@
 		<section id="python">
 			<h2>Python</h2>
 			<p>
-				The Python package isn’t on PyPI yet. Build it from the repository with Python 3.9 or newer and
-				a Rust toolchain:
+				The package is <code>machlearn-rs</code> on PyPI, and you import it as
+				<code>mach_learn</code>. It needs Python 3.9 or newer.
 			</p>
-			<CodeBlock code={data.pythonBuild} label="Terminal" />
+			<CodeBlock code={data.pythonInstall} label="Terminal" />
+			<p>
+				Regressors are fitted on a <code>Dataset</code>. Classifiers take the records and integer
+				labels directly.
+			</p>
 			<CodeBlock code={data.python} label="Python" />
 			<p>
-				Cross-validation helpers and searches aren’t available from Python. Use <code>KFold</code> and
-				loop over the folds instead.
+				Cross-validation, searches and curves work with any model that has <code>fit</code> and
+				<code>predict</code>, including your own classes:
+			</p>
+			<CodeBlock code={data.pythonTune} label="Tune a pipeline" />
+			<p>
+				The <a href={resolve('/python')}>Python API reference</a> lists every class and function. To
+				build the package from source, see
+				<a href="{REPO}/blob/main/python/README.md">its README</a>.
 			</p>
 		</section>
 
 		<p>
 			Next, browse the <a href={resolve('/examples')}>examples</a> or read the
-			<a href={DOCS_RS}>API docs</a>.
+			<a href={DOCS_RS}>Rust API docs</a>.
 		</p>
 	</article>
 </div>

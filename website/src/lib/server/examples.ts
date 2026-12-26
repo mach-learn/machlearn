@@ -22,7 +22,7 @@ const groups: [title: string, pattern: RegExp][] = [
 	['Neighbors and naive Bayes', /(knn|bayes)/],
 	['Clustering and decomposition', /(kmeans|dbscan|mixture|pca)/],
 	['Metrics', /metrics$/],
-	['Model selection', /(split|fold|cross_|grid|search|curve|importance)/],
+	['Model selection', /(split|fold|cross_|scoring|grid|search|curve|importance)/],
 	['Preprocessing', /(scaler|encoder|features|threshold|k_best|imputer|pipeline)/],
 	['Core types', /./]
 ];

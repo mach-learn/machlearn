@@ -30,6 +30,7 @@
 				['Random forest classifier', 'random_forest_classifier'],
 				['Random forest regressor', 'random_forest_regressor'],
 				['Gradient boosting classifier', 'gradient_boosting_classifier'],
+				['Multiclass gradient boosting', 'multiclass_gradient_boosting_classifier'],
 				['Gradient boosting regressor', 'gradient_boosting_regressor'],
 				['AdaBoost', 'adaboost_classifier']
 			]
@@ -73,7 +74,9 @@
 				['Train/test split', 'train_test_split'],
 				['K-fold', 'k_fold'],
 				['Stratified k-fold', 'stratified_k_fold'],
+				['Group and time-series splits', 'group_and_time_splits'],
 				['Cross-validation', 'cross_validation'],
+				['Scoring by probabilities', 'probability_scoring'],
 				['Grid search', 'grid_search'],
 				['Randomized search', 'randomized_search'],
 				['Learning curve', 'learning_curve'],
@@ -88,7 +91,8 @@
 				['Regression', 'regression_metrics'],
 				['Classification', 'classification_metrics'],
 				['Binary probability', 'probability_metrics'],
-				['Multiclass probability', 'multiclass_probability_metrics']
+				['Multiclass probability', 'multiclass_probability_metrics'],
+				['Sample weights', 'sample_weights']
 			]
 		},
 		{
@@ -183,10 +187,13 @@
 	<div>
 		<h2>Also from Python</h2>
 		<p>
-			PyO3 bindings expose the estimators, transformers and metrics to NumPy. They aren’t on PyPI yet,
-			so for now you build them from the repository.
+			The same estimators, transformers, metrics and model selection work on NumPy arrays. Install
+			them with <code>pip install machlearn-rs</code>; you don’t need Rust.
 		</p>
-		<p><a href="{resolve('/guide')}#python">Build the Python package</a></p>
+		<p>
+			<a href="{resolve('/guide')}#python">Use it from Python</a> or read the
+			<a href={resolve('/python')}>Python API reference</a>.
+		</p>
 	</div>
 </section>
 

@@ -6,11 +6,8 @@ use crate::error::{require_fitted, to_py_err};
 
 /// Gaussian Naive Bayes classification.
 ///
-/// Supports any number of classes (unlike `LogisticRegression`, which is
-/// binary-only). `fit` takes raw `records`/integer `targets` arrays rather
-/// than a `Dataset`, for the same reason as `LogisticRegression`:
-/// `machlearn::GaussianNaiveBayes::fit` requires a label type implementing
-/// `Ord`, which `f64` does not.
+/// Supports any number of classes. `fit` takes `records` and integer
+/// `targets` rather than a `Dataset`.
 #[pyclass(name = "GaussianNaiveBayes")]
 pub struct PyGaussianNaiveBayes {
     config: machlearn::GaussianNaiveBayes,
@@ -117,8 +114,7 @@ impl PyGaussianNaiveBayes {
 /// Multinomial Naive Bayes classification (for count-like features, e.g.
 /// word counts).
 ///
-/// Same raw-array `fit` shape as `GaussianNaiveBayes`, for the same
-/// `Ord`-bound reason.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "MultinomialNaiveBayes")]
 pub struct PyMultinomialNaiveBayes {
     config: machlearn::MultinomialNaiveBayes,
@@ -217,8 +213,7 @@ impl PyMultinomialNaiveBayes {
 
 /// Bernoulli Naive Bayes classification (for binary/binarized features).
 ///
-/// Same raw-array `fit` shape as `GaussianNaiveBayes`, for the same
-/// `Ord`-bound reason.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "BernoulliNaiveBayes")]
 pub struct PyBernoulliNaiveBayes {
     config: machlearn::BernoulliNaiveBayes,

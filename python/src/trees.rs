@@ -75,10 +75,7 @@ impl PyDecisionTreeRegressor {
 
 /// CART-style decision-tree classification.
 ///
-/// `fit` takes raw `records`/integer `targets` arrays rather than a
-/// `Dataset`, for the same reason as `LogisticRegression`:
-/// `machlearn::DecisionTreeClassifier::fit` requires a label type
-/// implementing `Ord`, which `f64` does not.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "DecisionTreeClassifier")]
 pub struct PyDecisionTreeClassifier {
     config: machlearn::DecisionTreeClassifier,
@@ -251,8 +248,7 @@ impl PyRandomForestRegressor {
 
 /// Bootstrap-aggregated random forest classification.
 ///
-/// Same raw-array `fit` shape as `DecisionTreeClassifier`, for the same
-/// `Ord`-bound reason.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "RandomForestClassifier")]
 pub struct PyRandomForestClassifier {
     config: machlearn::RandomForestClassifier,

@@ -207,10 +207,7 @@ impl PyPolynomialFeatures {
 
 /// Encodes string labels as sorted integer codes.
 ///
-/// Takes a Python list of strings rather than a numpy array: labels are
-/// categorical values (not features), and a `Vec<String>` converts
-/// directly from a Python `list[str]` without needing numpy's less
-/// ergonomic string-array support.
+/// `labels` is a list of strings.
 #[pyclass(name = "LabelEncoder")]
 pub struct PyLabelEncoder {
     fitted: Option<machlearn::FittedLabelEncoder<String>>,
@@ -274,8 +271,7 @@ impl PyLabelEncoder {
 
 /// Encodes string labels as one-hot indicator columns.
 ///
-/// Same `Vec<String>` input convention as `LabelEncoder`, for the same
-/// reason.
+/// `labels` is a list of strings.
 #[pyclass(name = "OneHotEncoder")]
 pub struct PyOneHotEncoder {
     config: machlearn::OneHotEncoder,
