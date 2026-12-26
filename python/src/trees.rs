@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
-use crate::weights::parse_class_weight;
+use crate::options::{MaxFeatures, parse_class_weight, parse_max_features};
 
 /// CART-style decision-tree regression.
 #[pyclass(name = "DecisionTreeRegressor")]
@@ -16,12 +16,21 @@ pub struct PyDecisionTreeRegressor {
 #[pymethods]
 impl PyDecisionTreeRegressor {
     #[new]
-    #[pyo3(signature = (max_depth=None))]
-    fn new(max_depth: Option<usize>) -> Self {
-        Self {
-            config: machlearn::DecisionTreeRegressor::new().with_max_depth(max_depth),
+    #[pyo3(signature = (max_depth=None, *, min_samples_split=2, min_samples_leaf=1))]
+    fn new(
+        max_depth: Option<usize>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::DecisionTreeRegressor::new()
+                .with_max_depth(max_depth)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
-        }
+        })
     }
 
     /// Fits the tree to `dataset`.
@@ -52,6 +61,16 @@ impl PyDecisionTreeRegressor {
         let predictions = fitted.predict(records.as_array()).map_err(to_py_err)?;
         Ok(predictions.into_pyarray(py))
     }
+
+    /// Returns how much each feature reduced impurity, normalized to sum to
+    /// one. Every importance is zero when no split was made.
+    #[getter]
+    fn feature_importances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("call fit() before reading feature_importances")
+        })?;
+        Ok(fitted.feature_importances().into_pyarray(py))
+    }
 }
 
 /// CART-style decision-tree classification.
@@ -69,12 +88,21 @@ pub struct PyDecisionTreeClassifier {
 #[pymethods]
 impl PyDecisionTreeClassifier {
     #[new]
-    #[pyo3(signature = (max_depth=None, class_weight=None))]
-    fn new(max_depth: Option<usize>, class_weight: Option<&str>) -> PyResult<Self> {
+    #[pyo3(signature = (max_depth=None, class_weight=None, *, min_samples_split=2, min_samples_leaf=1))]
+    fn new(
+        max_depth: Option<usize>,
+        class_weight: Option<&str>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::DecisionTreeClassifier::new()
                 .with_max_depth(max_depth)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -111,6 +139,16 @@ impl PyDecisionTreeClassifier {
         let predictions = fitted.predict(records.as_array()).map_err(to_py_err)?;
         Ok(predictions.into_pyarray(py))
     }
+
+    /// Returns how much each feature reduced impurity, normalized to sum to
+    /// one. Every importance is zero when no split was made.
+    #[getter]
+    fn feature_importances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("call fit() before reading feature_importances")
+        })?;
+        Ok(fitted.feature_importances().into_pyarray(py))
+    }
 }
 
 /// Bootstrap-aggregated random forest regression.
@@ -123,13 +161,27 @@ pub struct PyRandomForestRegressor {
 #[pymethods]
 impl PyRandomForestRegressor {
     #[new]
-    #[pyo3(signature = (n_estimators=100, max_depth=None))]
-    fn new(n_estimators: usize, max_depth: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=100, max_depth=None, *, min_samples_split=2, min_samples_leaf=1, max_features=None, seed=42))]
+    fn new(
+        n_estimators: usize,
+        max_depth: Option<usize>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+        max_features: Option<MaxFeatures>,
+        seed: u64,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::RandomForestRegressor::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
-                .with_max_depth(max_depth),
+                .with_max_depth(max_depth)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?
+                .with_max_features(parse_max_features(max_features)?)
+                .map_err(to_py_err)?
+                .with_seed(seed),
             fitted: None,
         })
     }
@@ -162,6 +214,16 @@ impl PyRandomForestRegressor {
         let predictions = fitted.predict(records.as_array()).map_err(to_py_err)?;
         Ok(predictions.into_pyarray(py))
     }
+
+    /// Returns how much each feature reduced impurity, normalized to sum to
+    /// one. Every importance is zero when no split was made.
+    #[getter]
+    fn feature_importances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("call fit() before reading feature_importances")
+        })?;
+        Ok(fitted.feature_importances().into_pyarray(py))
+    }
 }
 
 /// Bootstrap-aggregated random forest classification.
@@ -177,18 +239,29 @@ pub struct PyRandomForestClassifier {
 #[pymethods]
 impl PyRandomForestClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, max_depth=None, class_weight=None))]
+    #[pyo3(signature = (n_estimators=100, max_depth=None, class_weight=None, *, min_samples_split=2, min_samples_leaf=1, max_features=Some(MaxFeatures::Rule("sqrt".into())), seed=42))]
     fn new(
         n_estimators: usize,
         max_depth: Option<usize>,
         class_weight: Option<&str>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+        max_features: Option<MaxFeatures>,
+        seed: u64,
     ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::RandomForestClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_max_depth(max_depth)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?
+                .with_max_features(parse_max_features(max_features)?)
+                .map_err(to_py_err)?
+                .with_seed(seed),
             fitted: None,
         })
     }
@@ -224,5 +297,15 @@ impl PyRandomForestClassifier {
             .ok_or_else(|| PyRuntimeError::new_err("call fit() before predict()"))?;
         let predictions = fitted.predict(records.as_array()).map_err(to_py_err)?;
         Ok(predictions.into_pyarray(py))
+    }
+
+    /// Returns how much each feature reduced impurity, normalized to sum to
+    /// one. Every importance is zero when no split was made.
+    #[getter]
+    fn feature_importances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = self.fitted.as_ref().ok_or_else(|| {
+            PyRuntimeError::new_err("call fit() before reading feature_importances")
+        })?;
+        Ok(fitted.feature_importances().into_pyarray(py))
     }
 }

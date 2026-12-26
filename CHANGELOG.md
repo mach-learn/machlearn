@@ -1,7 +1,7 @@
 # Changelog
 
-Changes to the Rust crates. The Python package, `machlearn-rs`, has its own
-version number.
+Changes to the Rust crates. The Python package, `machlearn-rs`, has
+[its own changelog](python/CHANGELOG.md) and version number.
 
 ## 0.2.0 (2026-12-26)
 

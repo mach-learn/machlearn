@@ -207,8 +207,13 @@ Status markers:
       callback layer (`python/src/callback.rs`): one adapter implements the
       Rust `Fit`/`FitWeighted`/`Predict` traits for any Python estimator, so
       folds, ranking, and validation stay in Rust.
-- [ ] Bind the remaining estimator options and outputs: forest seeds, leaf
-      sizes, solver tolerances, metric averaging, and feature importances.
+- [x] Bind the remaining estimator options (tree size limits, forest seeds and
+      `max_features`, solver iterations and tolerances, and others), metric
+      averaging and zero-division behavior, and tree and forest feature
+      importances.
+- [ ] Bind the remaining fitted results: tree and forest class probabilities,
+      k-means centroids and inertia, mixture parameters, PCA components,
+      scaler statistics, and naive Bayes parameters.
 - [x] Add a dedicated Python + maturin CI job: `.github/workflows/python.yml`
       (separate from `rust.yml` since `python/` isn't a workspace member),
       running `cargo fmt --check`/`clippy -D warnings` for the binding

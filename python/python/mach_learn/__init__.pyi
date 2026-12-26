@@ -29,6 +29,10 @@ class LogisticRegression:
         self,
         fit_intercept: bool = True,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        alpha: float = 1.0,
+        max_iterations: int = 100,
+        tolerance: float = 1e-10,
     ) -> None: ...
     def fit(
         self,
@@ -46,7 +50,15 @@ class LogisticRegression:
     def intercept(self) -> float: ...
 
 class KMeans:
-    def __init__(self, n_clusters: int) -> None: ...
+    def __init__(
+        self,
+        n_clusters: int,
+        *,
+        init: Literal["k-means++", "random"] = "k-means++",
+        max_iterations: int = 300,
+        tolerance: float = 1e-4,
+        seed: int = 42,
+    ) -> None: ...
     def fit(self, records: NDArray[np.float64]) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
 
@@ -57,7 +69,15 @@ class DBSCAN:
     def n_clusters(self) -> int: ...
 
 class GaussianMixture:
-    def __init__(self, n_components: int) -> None: ...
+    def __init__(
+        self,
+        n_components: int,
+        *,
+        max_iterations: int = 100,
+        tolerance: float = 1e-3,
+        reg_covar: float = 1e-6,
+        seed: int = 42,
+    ) -> None: ...
     def fit(self, records: NDArray[np.float64]) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
@@ -77,17 +97,28 @@ class StandardScaler:
     def fit_transform(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
 
 class DecisionTreeRegressor:
-    def __init__(self, max_depth: int | None = None) -> None: ...
+    def __init__(
+        self,
+        max_depth: int | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
+    ) -> None: ...
     def fit(
         self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
     ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def feature_importances(self) -> NDArray[np.float64]: ...
 
 class DecisionTreeClassifier:
     def __init__(
         self,
         max_depth: int | None = None,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
     ) -> None: ...
     def fit(
         self,
@@ -96,13 +127,26 @@ class DecisionTreeClassifier:
         sample_weight: NDArray[np.float64] | None = None,
     ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
+    @property
+    def feature_importances(self) -> NDArray[np.float64]: ...
 
 class RandomForestRegressor:
-    def __init__(self, n_estimators: int = 100, max_depth: int | None = None) -> None: ...
+    def __init__(
+        self,
+        n_estimators: int = 100,
+        max_depth: int | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
+        max_features: Literal["sqrt", "log2"] | int | None = None,
+        seed: int = 42,
+    ) -> None: ...
     def fit(
         self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
     ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def feature_importances(self) -> NDArray[np.float64]: ...
 
 class RandomForestClassifier:
     def __init__(
@@ -110,6 +154,11 @@ class RandomForestClassifier:
         n_estimators: int = 100,
         max_depth: int | None = None,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
+        max_features: Literal["sqrt", "log2"] | int | None = "sqrt",
+        seed: int = 42,
     ) -> None: ...
     def fit(
         self,
@@ -118,6 +167,8 @@ class RandomForestClassifier:
         sample_weight: NDArray[np.float64] | None = None,
     ) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
+    @property
+    def feature_importances(self) -> NDArray[np.float64]: ...
 
 class GradientBoostingRegressor:
     def __init__(
@@ -125,6 +176,9 @@ class GradientBoostingRegressor:
         n_estimators: int = 100,
         learning_rate: float = 0.1,
         max_depth: int | None = 3,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
     ) -> None: ...
     def fit(
         self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
@@ -138,6 +192,9 @@ class GradientBoostingClassifier:
         learning_rate: float = 0.1,
         max_depth: int | None = 3,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
     ) -> None: ...
     def fit(
         self,
@@ -157,6 +214,9 @@ class MulticlassGradientBoostingClassifier:
         learning_rate: float = 0.1,
         max_depth: int | None = 3,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
     ) -> None: ...
     def fit(
         self,
@@ -175,6 +235,10 @@ class AdaBoostClassifier:
         n_estimators: int = 50,
         learning_rate: float = 1.0,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        max_depth: int | None = 1,
+        min_samples_split: int = 2,
+        min_samples_leaf: int = 1,
     ) -> None: ...
     def fit(
         self,
@@ -188,12 +252,22 @@ class AdaBoostClassifier:
     def classes(self) -> tuple[int, int]: ...
 
 class KNeighborsRegressor:
-    def __init__(self, n_neighbors: int) -> None: ...
+    def __init__(
+        self,
+        n_neighbors: int,
+        *,
+        weights: Literal["uniform", "distance"] = "uniform",
+    ) -> None: ...
     def fit(self, dataset: Dataset) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
 
 class KNeighborsClassifier:
-    def __init__(self, n_neighbors: int) -> None: ...
+    def __init__(
+        self,
+        n_neighbors: int,
+        *,
+        weights: Literal["uniform", "distance"] = "uniform",
+    ) -> None: ...
     def fit(self, records: NDArray[np.float64], targets: NDArray[np.int64]) -> None: ...
     def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
 
@@ -203,6 +277,9 @@ class MulticlassLogisticRegression:
         alpha: float = 1.0,
         fit_intercept: bool = True,
         class_weight: Literal["balanced"] | None = None,
+        *,
+        max_iterations: int = 100,
+        tolerance: float = 1e-10,
     ) -> None: ...
     def fit(
         self,
@@ -231,7 +308,14 @@ class RidgeRegression:
     def intercept(self) -> float: ...
 
 class LassoRegression:
-    def __init__(self, alpha: float, fit_intercept: bool = True) -> None: ...
+    def __init__(
+        self,
+        alpha: float,
+        fit_intercept: bool = True,
+        *,
+        max_iterations: int = 1000,
+        tolerance: float = 1e-4,
+    ) -> None: ...
     def fit(
         self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
     ) -> None: ...
@@ -242,7 +326,15 @@ class LassoRegression:
     def intercept(self) -> float: ...
 
 class ElasticNetRegression:
-    def __init__(self, alpha: float, l1_ratio: float, fit_intercept: bool = True) -> None: ...
+    def __init__(
+        self,
+        alpha: float,
+        l1_ratio: float,
+        fit_intercept: bool = True,
+        *,
+        max_iterations: int = 1000,
+        tolerance: float = 1e-4,
+    ) -> None: ...
     def fit(
         self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
     ) -> None: ...
@@ -261,7 +353,11 @@ class LinearDiscriminantAnalysis:
     def classes(self) -> NDArray[np.int64]: ...
 
 class GaussianNaiveBayes:
-    def __init__(self) -> None: ...
+    def __init__(
+        self,
+        *,
+        var_smoothing: float = 1e-9,
+    ) -> None: ...
     def fit(
         self,
         records: NDArray[np.float64],
@@ -457,16 +553,25 @@ def precision_score(
     actual: NDArray[np.int64],
     predicted: NDArray[np.int64],
     sample_weight: NDArray[np.float64] | None = None,
+    *,
+    average: Literal["macro", "weighted", "micro"] = "macro",
+    zero_division: Literal[0, 1, "error"] = 0,
 ) -> float: ...
 def recall_score(
     actual: NDArray[np.int64],
     predicted: NDArray[np.int64],
     sample_weight: NDArray[np.float64] | None = None,
+    *,
+    average: Literal["macro", "weighted", "micro"] = "macro",
+    zero_division: Literal[0, 1, "error"] = 0,
 ) -> float: ...
 def f1_score(
     actual: NDArray[np.int64],
     predicted: NDArray[np.int64],
     sample_weight: NDArray[np.float64] | None = None,
+    *,
+    average: Literal["macro", "weighted", "micro"] = "macro",
+    zero_division: Literal[0, 1, "error"] = 0,
 ) -> float: ...
 def roc_auc_score(
     actual: NDArray[np.int64],
@@ -533,6 +638,8 @@ def classification_report(
     actual: NDArray[np.int64],
     predicted: NDArray[np.int64],
     sample_weight: NDArray[np.float64] | None = None,
+    *,
+    zero_division: Literal[0, 1, "error"] = 0,
 ) -> ClassificationReport: ...
 
 class GridSearchEntry:

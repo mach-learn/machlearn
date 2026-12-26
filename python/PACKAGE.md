@@ -38,7 +38,9 @@ print("accuracy:", mach_learn.accuracy_score(targets, model.predict(scaled)))
 ```
 
 See the [bindings guide](https://github.com/mach-learn/machlearn/blob/main/python/README.md)
-for the full list of classes and more examples.
+for the full list of classes and more examples, and the
+[changelog](https://github.com/mach-learn/machlearn/blob/main/python/CHANGELOG.md)
+for what is new in each version.
 
 ## License
 

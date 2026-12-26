@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
-use crate::weights::parse_class_weight;
+use crate::options::parse_class_weight;
 
 /// Gradient-boosted decision-tree regression.
 #[pyclass(name = "GradientBoostingRegressor")]
@@ -16,15 +16,25 @@ pub struct PyGradientBoostingRegressor {
 #[pymethods]
 impl PyGradientBoostingRegressor {
     #[new]
-    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3)))]
-    fn new(n_estimators: usize, learning_rate: f64, max_depth: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), *, min_samples_split=2, min_samples_leaf=1))]
+    fn new(
+        n_estimators: usize,
+        learning_rate: f64,
+        max_depth: Option<usize>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::GradientBoostingRegressor::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
-                .with_max_depth(max_depth),
+                .with_max_depth(max_depth)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -73,12 +83,14 @@ pub struct PyGradientBoostingClassifier {
 #[pymethods]
 impl PyGradientBoostingClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None))]
+    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None, *, min_samples_split=2, min_samples_leaf=1))]
     fn new(
         n_estimators: usize,
         learning_rate: f64,
         max_depth: Option<usize>,
         class_weight: Option<&str>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
     ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::GradientBoostingClassifier::new()
@@ -87,7 +99,11 @@ impl PyGradientBoostingClassifier {
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
                 .with_max_depth(max_depth)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -169,12 +185,14 @@ pub struct PyMulticlassGradientBoostingClassifier {
 #[pymethods]
 impl PyMulticlassGradientBoostingClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None))]
+    #[pyo3(signature = (n_estimators=100, learning_rate=0.1, max_depth=Some(3), class_weight=None, *, min_samples_split=2, min_samples_leaf=1))]
     fn new(
         n_estimators: usize,
         learning_rate: f64,
         max_depth: Option<usize>,
         class_weight: Option<&str>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
     ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::MulticlassGradientBoostingClassifier::new()
@@ -183,7 +201,11 @@ impl PyMulticlassGradientBoostingClassifier {
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
                 .with_max_depth(max_depth)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -264,15 +286,27 @@ pub struct PyAdaBoostClassifier {
 #[pymethods]
 impl PyAdaBoostClassifier {
     #[new]
-    #[pyo3(signature = (n_estimators=50, learning_rate=1.0, class_weight=None))]
-    fn new(n_estimators: usize, learning_rate: f64, class_weight: Option<&str>) -> PyResult<Self> {
+    #[pyo3(signature = (n_estimators=50, learning_rate=1.0, class_weight=None, *, max_depth=Some(1), min_samples_split=2, min_samples_leaf=1))]
+    fn new(
+        n_estimators: usize,
+        learning_rate: f64,
+        class_weight: Option<&str>,
+        max_depth: Option<usize>,
+        min_samples_split: usize,
+        min_samples_leaf: usize,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::AdaBoostClassifier::new()
                 .with_n_estimators(n_estimators)
                 .map_err(to_py_err)?
                 .with_learning_rate(learning_rate)
                 .map_err(to_py_err)?
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_max_depth(max_depth)
+                .with_min_samples_split(min_samples_split)
+                .map_err(to_py_err)?
+                .with_min_samples_leaf(min_samples_leaf)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }

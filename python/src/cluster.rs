@@ -3,6 +3,7 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
 use crate::error::to_py_err;
+use crate::options::parse_kmeans_init;
 
 /// K-means clustering.
 #[pyclass(name = "KMeans")]
@@ -14,9 +15,23 @@ pub struct PyKMeans {
 #[pymethods]
 impl PyKMeans {
     #[new]
-    fn new(n_clusters: usize) -> PyResult<Self> {
+    #[pyo3(signature = (n_clusters, *, init="k-means++", max_iterations=300, tolerance=1e-4, seed=42))]
+    fn new(
+        n_clusters: usize,
+        init: &str,
+        max_iterations: usize,
+        tolerance: f64,
+        seed: u64,
+    ) -> PyResult<Self> {
         Ok(Self {
-            config: machlearn::KMeans::new(n_clusters).map_err(to_py_err)?,
+            config: machlearn::KMeans::new(n_clusters)
+                .map_err(to_py_err)?
+                .with_init(parse_kmeans_init(init)?)
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?
+                .with_seed(seed),
             fitted: None,
         })
     }
@@ -103,9 +118,24 @@ pub struct PyGaussianMixture {
 #[pymethods]
 impl PyGaussianMixture {
     #[new]
-    fn new(n_components: usize) -> PyResult<Self> {
+    #[pyo3(signature = (n_components, *, max_iterations=100, tolerance=1e-3, reg_covar=1e-6, seed=42))]
+    fn new(
+        n_components: usize,
+        max_iterations: usize,
+        tolerance: f64,
+        reg_covar: f64,
+        seed: u64,
+    ) -> PyResult<Self> {
         Ok(Self {
-            config: machlearn::GaussianMixture::new(n_components).map_err(to_py_err)?,
+            config: machlearn::GaussianMixture::new(n_components)
+                .map_err(to_py_err)?
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?
+                .with_reg_covar(reg_covar)
+                .map_err(to_py_err)?
+                .with_seed(seed),
             fitted: None,
         })
     }
