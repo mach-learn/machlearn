@@ -9,8 +9,8 @@ use crate::tree::common::{
     validate_min_samples_split,
 };
 use machlearn_core::core::{
-    ClassWeight, Dataset, Fit, FitWeighted, Predict, Result, validate_feature_count,
-    validate_features, weighted_rows,
+    ClassWeight, Dataset, Fit, FitWeighted, Predict, PredictProbabilities, Result,
+    validate_feature_count, validate_features, weighted_rows,
 };
 
 /// Configures a CART-style decision-tree classifier.
@@ -358,6 +358,21 @@ where
 
     fn predict(&self, features: ArrayView2<'a, f64>) -> Result<Self::Output> {
         Self::predict(self, features)
+    }
+}
+
+impl<Label> PredictProbabilities for FittedDecisionTreeClassifier<Label>
+where
+    Label: Clone,
+{
+    type Label = Label;
+
+    fn classes(&self) -> &[Self::Label] {
+        Self::classes(self)
+    }
+
+    fn predict_probabilities(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>> {
+        Self::predict_probabilities(self, records)
     }
 }
 

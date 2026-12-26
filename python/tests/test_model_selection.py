@@ -393,3 +393,166 @@ def test_pipeline_rejects_misuse():
         ml.Pipeline([], ml.LinearRegression()).fit_transform(RECORDS)
     with pytest.raises(RuntimeError):
         ml.Pipeline([ml.StandardScaler()]).transform(RECORDS)
+
+
+THREE = np.digitize(VALUES, np.quantile(VALUES, [1 / 3, 2 / 3])).astype(np.int64) * 5 - 5
+STRATIFIED = ml.StratifiedKFold(3, shuffle=True, seed=1)
+
+
+def manual_probability_scores(make_model, targets, scorer, weights=None):
+    scores = []
+    for train, test in STRATIFIED.split(targets.tolist()):
+        fit_weight = {} if weights is None else {"sample_weight": weights[train]}
+        score_weight = {} if weights is None else {"sample_weight": weights[test]}
+        model = make_model()
+        model.fit(RECORDS[train], targets[train], **fit_weight)
+        probabilities = model.predict_proba(RECORDS[test])
+        classes = np.array(model.classes)
+        scores.append(scorer(targets[test], probabilities, classes, **score_weight))
+    return np.array(scores)
+
+
+@pytest.mark.parametrize("weights", [None, WEIGHTS])
+@pytest.mark.parametrize("scorer", [ml.roc_auc_score_ovr, ml.multiclass_log_loss])
+@pytest.mark.parametrize(
+    ("kind", "targets"),
+    [
+        (ml.LogisticRegression, LABELS),
+        (ml.GradientBoostingClassifier, LABELS),
+        (ml.AdaBoostClassifier, LABELS),
+        (ml.DecisionTreeClassifier, THREE),
+        (ml.RandomForestClassifier, THREE),
+        (ml.MulticlassLogisticRegression, THREE),
+        (ml.MulticlassGradientBoostingClassifier, THREE),
+        (ml.GaussianNaiveBayes, THREE),
+        (ml.BernoulliNaiveBayes, THREE),
+    ],
+)
+def test_probability_scores_match_a_manual_loop(kind, targets, scorer, weights):
+    scores = ml.cross_validate(
+        kind, RECORDS, targets, STRATIFIED, scorer, sample_weight=weights, probabilities=True
+    )
+    expected = manual_probability_scores(kind, targets, scorer, weights)
+    np.testing.assert_allclose(scores, expected)
+
+
+def test_binary_probability_metrics_agree():
+    def positive_class(metric):
+        return lambda actual, probabilities, classes: metric(
+            actual, probabilities[:, 1], classes[1]
+        )
+
+    def scores(scorer):
+        return ml.cross_validate(
+            ml.LogisticRegression, RECORDS, LABELS, STRATIFIED, scorer, probabilities=True
+        )
+
+    np.testing.assert_allclose(
+        scores(positive_class(ml.roc_auc_score)), scores(ml.roc_auc_score_ovr)
+    )
+    np.testing.assert_allclose(
+        scores(positive_class(ml.binary_log_loss)), scores(ml.multiclass_log_loss)
+    )
+
+
+@pytest.mark.parametrize("weights", [None, WEIGHTS])
+def test_searches_rank_by_probability_score(weights):
+    arguments = (ml.DecisionTreeClassifier, {"max_depth": [1, 2, 8]}, RECORDS, THREE)
+    options = {"maximize": False, "sample_weight": weights, "probabilities": True}
+    result = ml.grid_search(*arguments, STRATIFIED, ml.multiclass_log_loss, **options)
+    for entry in result.entries:
+        expected = manual_probability_scores(
+            lambda: ml.DecisionTreeClassifier(**entry.params),
+            THREE,
+            ml.multiclass_log_loss,
+            weights,
+        )
+        np.testing.assert_allclose(entry.scores, expected)
+    means = [entry.mean_score for entry in result.entries]
+    assert means == sorted(means)
+    assert means[0] < means[-1]
+
+    sampled = ml.randomized_search(
+        *arguments, STRATIFIED, ml.multiclass_log_loss, n_iter=3, **options
+    )
+    assert sampled.best.params == result.best.params
+
+
+def test_curves_and_importance_use_probabilities():
+    scorer = ml.multiclass_log_loss
+    expected = manual_probability_scores(ml.GaussianNaiveBayes, THREE, scorer)
+    arguments = (RECORDS, THREE, STRATIFIED, scorer)
+    _, test = ml.learning_curve(
+        ml.GaussianNaiveBayes, [20, 40], *arguments, probabilities=True
+    )
+    np.testing.assert_allclose(test[1], expected)
+    _, test = ml.validation_curve(
+        ml.GaussianNaiveBayes, "var_smoothing", [1e-9, 1.0], *arguments, probabilities=True
+    )
+    np.testing.assert_allclose(test[0], expected)
+
+    model = ml.GaussianNaiveBayes()
+    model.fit(RECORDS, THREE)
+    importance = ml.permutation_importance(
+        model, RECORDS, THREE, scorer, maximize=False, probabilities=True
+    )
+    # The third feature is noise.
+    assert importance.importances_mean.argmin() == 2
+
+
+def test_pipeline_probabilities_and_classes():
+    def make():
+        return ml.Pipeline([ml.StandardScaler()], ml.LogisticRegression())
+
+    scores = ml.cross_validate(
+        make, RECORDS, LABELS, STRATIFIED, ml.roc_auc_score_ovr, probabilities=True
+    )
+    expected = manual_probability_scores(make, LABELS, ml.roc_auc_score_ovr)
+    np.testing.assert_allclose(scores, expected)
+
+    model = make()
+    with pytest.raises(RuntimeError, match="fit"):
+        model.classes
+    model.fit(RECORDS, LABELS)
+    assert model.classes.tolist() == [0, 1]
+    assert not hasattr(ml.Pipeline([ml.StandardScaler()]), "classes")
+
+
+def test_probabilities_work_with_any_python_classifier():
+    class Prior(ml_estimator_base()):
+        def fit(self, records, targets):
+            self.classes_, counts = np.unique(targets, return_counts=True)
+            self.shares = counts / counts.sum()
+
+        def predict_proba(self, records):
+            return np.tile(self.shares, (len(records), 1))
+
+    def scorer(actual, probabilities, classes):
+        assert classes.tolist() == [-5, 0, 5]
+        assert probabilities.shape == (len(actual), 3)
+        return probabilities[0, 0]
+
+    scores = ml.cross_validate(
+        Prior, RECORDS, THREE, STRATIFIED, scorer, probabilities=True
+    )
+    assert scores == pytest.approx([1 / 3] * 3, abs=0.02)
+
+    Prior.predict_proba = lambda self, records: np.zeros(len(records))
+    with pytest.raises(TypeError, match="two-dimensional"):
+        ml.cross_validate(Prior, RECORDS, THREE, STRATIFIED, scorer, probabilities=True)
+
+
+def test_probabilities_reject_unsuitable_arguments():
+    with pytest.raises(ValueError, match="integer class targets"):
+        ml.cross_validate(
+            ml.LinearRegression, RECORDS, VALUES, CV, ml.r2_score, probabilities=True
+        )
+    with pytest.raises(AttributeError, match="predict_proba"):
+        ml.cross_validate(
+            lambda: ml.KNeighborsClassifier(3),
+            RECORDS,
+            LABELS,
+            CV,
+            ml.roc_auc_score_ovr,
+            probabilities=True,
+        )

@@ -4,6 +4,7 @@ mod grid_search;
 mod k_fold;
 mod learning_curve;
 mod parameter_grid;
+mod probability;
 mod randomized_search;
 mod split;
 mod stratified_k_fold;
@@ -21,6 +22,10 @@ pub use grid_search::{grid_search_parallel, grid_search_parallel_with_weights};
 pub use k_fold::{Fold, KFold};
 pub use learning_curve::learning_curve;
 pub use parameter_grid::{ParameterGrid, ParameterSet, ParameterValue};
+pub use probability::{
+    ClassProbabilities, FittedProbabilityEstimator, ProbabilityEstimator, probability_scorer,
+    probability_scorer_with_weights,
+};
 pub use randomized_search::{randomized_search, randomized_search_with_weights};
 #[cfg(feature = "parallel")]
 pub use randomized_search::{randomized_search_parallel, randomized_search_parallel_with_weights};

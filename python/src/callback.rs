@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 
 use machlearn::{Dataset, Fit, FitWeighted, MlError, Predict};
 use ndarray::{Array1, ArrayView1, ArrayView2};
-use numpy::{PyReadonlyArray1, ToPyArray};
+use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -123,6 +123,7 @@ impl Exceptions {
 pub struct Estimator<'a, 'py> {
     pub factory: &'a Bound<'py, PyAny>,
     pub parameters: Option<Bound<'py, PyDict>>,
+    pub response: Response,
     pub exceptions: &'a Exceptions,
 }
 
@@ -139,11 +140,8 @@ impl<'a, 'py> Estimator<'a, 'py> {
             call_fit(&model, arguments, weights)?;
             Ok(model)
         };
-        Ok(Model {
-            model: self.exceptions.record(fit())?,
-            exceptions: self.exceptions,
-            target: PhantomData,
-        })
+        let model = self.exceptions.record(fit())?;
+        Ok(Model::new(model, self.response, self.exceptions))
     }
 }
 
@@ -182,39 +180,101 @@ impl<T: Target> FitWeighted<&Dataset<T>, ()> for Estimator<'_, '_> {
     }
 }
 
-/// A trained Python estimator that predicts targets of type `T`.
+/// What a scorer compares the actual targets with.
+#[derive(Clone, Copy)]
+pub enum Response {
+    /// The output of `predict`.
+    Predictions,
+    /// The output of `predict_proba`, and the class of every column.
+    Probabilities,
+}
+
+/// The arguments a scorer receives after the actual targets.
+///
+/// The Rust functions hand a model's output to the scorer as it is, so the
+/// output is one element holding the Python objects for all rows.
+pub struct Predicted<'py>(Vec<Bound<'py, PyAny>>);
+
+/// A trained Python estimator for targets of type `T`.
 pub struct Model<'a, 'py, T> {
     model: Bound<'py, PyAny>,
+    response: Response,
     exceptions: &'a Exceptions,
     target: PhantomData<T>,
 }
 
-impl<'a, 'py, T> Model<'a, 'py, T> {
-    pub fn new(model: Bound<'py, PyAny>, exceptions: &'a Exceptions) -> Self {
+impl<'a, 'py, T: Target> Model<'a, 'py, T> {
+    fn new(model: Bound<'py, PyAny>, response: Response, exceptions: &'a Exceptions) -> Self {
         Self {
             model,
+            response,
             exceptions,
             target: PhantomData,
         }
     }
+
+    /// Wraps a model trained elsewhere, for targets of the dataset's type.
+    pub fn trained_on(
+        _: &Dataset<T>,
+        model: Bound<'py, PyAny>,
+        response: Response,
+        exceptions: &'a Exceptions,
+    ) -> Self {
+        Self::new(model, response, exceptions)
+    }
+
+    fn respond(&self, records: ArrayView2<'_, f64>) -> PyResult<Predicted<'py>> {
+        let records = records.to_pyarray(self.model.py());
+        match self.response {
+            Response::Predictions => {
+                let predictions = self.model.call_method1("predict", (records,))?;
+                if predictions.extract::<PyReadonlyArray1<'_, T>>().is_err() {
+                    return Err(PyTypeError::new_err(
+                        "predict() must return a one-dimensional numpy array of the same type \
+                         as the targets",
+                    ));
+                }
+                Ok(Predicted(vec![predictions]))
+            }
+            Response::Probabilities => {
+                let probabilities = self.model.call_method1("predict_proba", (records,))?;
+                if probabilities
+                    .extract::<PyReadonlyArray2<'_, f64>>()
+                    .is_err()
+                {
+                    return Err(PyTypeError::new_err(
+                        "predict_proba() must return a two-dimensional numpy array of float64",
+                    ));
+                }
+                let classes = class_labels(&self.model)?.into_any();
+                Ok(Predicted(vec![probabilities, classes]))
+            }
+        }
+    }
 }
 
-impl<T: Target> Predict<ArrayView2<'_, f64>> for Model<'_, '_, T> {
-    type Output = Array1<T>;
+/// Reads a trained classifier's class labels, which are its `classes`
+/// attribute, or `classes_` as in scikit-learn.
+pub fn class_labels<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyArray1<i64>>> {
+    let classes = match model.getattr_opt("classes_")? {
+        Some(classes) => classes,
+        None => model.getattr("classes")?,
+    };
+    if let Ok(classes) = classes.extract::<PyReadonlyArray1<'_, i64>>() {
+        return Ok(classes.as_array().to_pyarray(model.py()));
+    }
+    let classes: Vec<i64> = classes.extract().map_err(|_| {
+        PyTypeError::new_err("an estimator's classes must be a sequence of integer class labels")
+    })?;
+    Ok(classes.into_pyarray(model.py()))
+}
+
+impl<'py, T: Target> Predict<ArrayView2<'_, f64>> for Model<'_, 'py, T> {
+    type Output = Array1<Predicted<'py>>;
 
     fn predict(&self, records: ArrayView2<'_, f64>) -> machlearn::Result<Self::Output> {
-        let predict = || {
-            let records = records.to_pyarray(self.model.py());
-            let predictions = self.model.call_method1("predict", (records,))?;
-            let predictions: PyReadonlyArray1<'_, T> = predictions.extract().map_err(|_| {
-                PyTypeError::new_err(
-                    "predict() must return a one-dimensional numpy array of the same type \
-                     as the targets",
-                )
-            })?;
-            Ok(predictions.as_array().to_owned())
-        };
-        self.exceptions.record(predict())
+        let predicted = self.exceptions.record(self.respond(records))?;
+        Ok(Array1::from_vec(vec![predicted]))
     }
 }
 
@@ -224,13 +284,13 @@ pub struct Scorer<'a, 'py> {
     pub exceptions: &'a Exceptions,
 }
 
-impl Scorer<'_, '_> {
-    /// Calls the scorer with `(actual, predicted)`, plus `sample_weight` when
-    /// there are weights.
+impl<'py> Scorer<'_, 'py> {
+    /// Calls the scorer with the actual targets and the model's response,
+    /// plus `sample_weight` when there are weights.
     pub fn score<T: Target>(
         &self,
         actual: ArrayView1<'_, T>,
-        predicted: ArrayView1<'_, T>,
+        predicted: ArrayView1<'_, Predicted<'py>>,
         weights: Option<ArrayView1<'_, f64>>,
     ) -> machlearn::Result<f64> {
         let py = self.function.py();
@@ -239,7 +299,11 @@ impl Scorer<'_, '_> {
             if let Some(weights) = weights {
                 keywords.set_item("sample_weight", weights.to_pyarray(py))?;
             }
-            let arguments = (actual.to_pyarray(py), predicted.to_pyarray(py));
+            let mut arguments = vec![actual.to_pyarray(py).into_any()];
+            for Predicted(response) in &predicted {
+                arguments.extend(response.iter().cloned());
+            }
+            let arguments = PyTuple::new(py, arguments)?;
             self.function.call(arguments, Some(&keywords))?.extract()
         };
         self.exceptions.record(score())

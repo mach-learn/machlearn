@@ -9,8 +9,8 @@ use super::{
     MinMaxScaler, PolynomialFeatures, SimpleImputer, StandardScaler,
 };
 use machlearn_core::core::{
-    Dataset, Fit, FitWeighted, Predict, Result, Transform, validate_feature_shape,
-    validate_features, weighted_rows,
+    Dataset, Fit, FitWeighted, Predict, PredictProbabilities, Result, Transform,
+    validate_feature_shape, validate_features, weighted_rows,
 };
 
 /// An unfitted feature transformer that can be stored in a [`Pipeline`].
@@ -298,6 +298,19 @@ where
 
     fn predict(&self, records: ArrayView2<'a, f64>) -> Result<Self::Output> {
         Self::predict(self, records)
+    }
+}
+
+impl<Model: PredictProbabilities> PredictProbabilities for FittedPipelineEstimator<Model> {
+    type Label = Model::Label;
+
+    fn classes(&self) -> &[Self::Label] {
+        self.estimator.classes()
+    }
+
+    fn predict_probabilities(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>> {
+        let transformed = self.pipeline.transform(records)?;
+        self.estimator.predict_probabilities(transformed.view())
     }
 }
 

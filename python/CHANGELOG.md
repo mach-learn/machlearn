@@ -3,6 +3,16 @@
 Changes to the Python package, `machlearn-rs`. The Rust crates have
 [their own changelog](../CHANGELOG.md) and version number.
 
+## Unreleased
+
+### Added
+
+- `probabilities=True` for `cross_validate`, `grid_search`,
+  `randomized_search`, `learning_curve`, `validation_curve`, and
+  `permutation_importance`. The scorer then receives class probabilities, so
+  models can be compared by ROC AUC or log loss.
+- `classes` for a `Pipeline` that ends in a classifier.
+
 ## 0.3.0 (2026-12-26)
 
 ### Added

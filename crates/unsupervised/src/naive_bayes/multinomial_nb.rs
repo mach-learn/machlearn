@@ -6,8 +6,8 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
 
 use crate::naive_bayes::common::{validate_alpha, validate_non_negative_features, weight_rows};
 use machlearn_core::core::{
-    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_feature_count, validate_features,
-    weighted_rows,
+    Dataset, Fit, FitWeighted, MlError, Predict, PredictProbabilities, Result,
+    validate_feature_count, validate_features, weighted_rows,
 };
 
 const DEFAULT_ALPHA: f64 = 1.0;
@@ -343,6 +343,21 @@ where
 
     fn predict(&self, features: ArrayView2<'a, f64>) -> Result<Self::Output> {
         Self::predict(self, features)
+    }
+}
+
+impl<Label> PredictProbabilities for FittedMultinomialNaiveBayes<Label>
+where
+    Label: Clone,
+{
+    type Label = Label;
+
+    fn classes(&self) -> &[Self::Label] {
+        Self::classes(self)
+    }
+
+    fn predict_probabilities(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>> {
+        Self::predict_probabilities(self, records)
     }
 }
 

@@ -1,9 +1,9 @@
 use ndarray::{Array1, Array2, Axis};
-use numpy::{PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
+use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 
-use crate::callback::{Target, Targets, call_fit};
+use crate::callback::{Target, Targets, call_fit, class_labels};
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
 
@@ -217,6 +217,16 @@ impl PyPipeline {
         records: PyReadonlyArray2<'py, f64>,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.call_estimator(py, "predict_proba", records)
+    }
+
+    /// Returns the estimator's class labels (matching the column order of
+    /// `predict_proba`).
+    #[getter]
+    fn classes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<i64>>> {
+        let estimator = self.estimator.as_ref().ok_or_else(|| {
+            PyAttributeError::new_err("classes needs a pipeline with an estimator")
+        })?;
+        class_labels(estimator.bind(py))
     }
 
     /// Returns the transformer steps, in order.

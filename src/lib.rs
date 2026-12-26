@@ -23,8 +23,8 @@ pub use crate::cluster::{
     DBSCAN, FittedDBSCAN, FittedGaussianMixture, FittedKMeans, GaussianMixture, KMeans, KMeansInit,
 };
 pub use crate::core::{
-    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, Result, Transform,
-    sample_weights_by_class,
+    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, PredictProbabilities, Result,
+    Transform, sample_weights_by_class,
 };
 #[cfg(feature = "serde")]
 pub use crate::core::{ENVELOPE_VERSION, ModelEnvelope};
@@ -68,11 +68,12 @@ pub use crate::metrics::{
     root_mean_squared_error, root_mean_squared_error_with_weights,
 };
 pub use crate::model_selection::{
-    CrossValidationScores, CurveScores, Fold, GridSearchEntry, GridSearchResult, KFold,
-    ParameterGrid, ParameterSet, ParameterValue, ScoreDirection, SplitOptions, StratifiedKFold,
-    cross_validate, cross_validate_with_weights, grid_search, grid_search_with_weights,
-    learning_curve, randomized_search, randomized_search_with_weights, train_test_split,
-    validation_curve,
+    ClassProbabilities, CrossValidationScores, CurveScores, FittedProbabilityEstimator, Fold,
+    GridSearchEntry, GridSearchResult, KFold, ParameterGrid, ParameterSet, ParameterValue,
+    ProbabilityEstimator, ScoreDirection, SplitOptions, StratifiedKFold, cross_validate,
+    cross_validate_with_weights, grid_search, grid_search_with_weights, learning_curve,
+    probability_scorer, probability_scorer_with_weights, randomized_search,
+    randomized_search_with_weights, train_test_split, validation_curve,
 };
 #[cfg(feature = "parallel")]
 pub use crate::model_selection::{

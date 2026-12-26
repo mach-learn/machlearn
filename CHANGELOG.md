@@ -3,6 +3,18 @@
 Changes to the Rust crates. The Python package, `machlearn-rs`, has
 [its own changelog](python/CHANGELOG.md) and version number.
 
+## Unreleased
+
+### Added
+
+- Model selection by class probabilities, such as with ROC AUC or log loss. Wrap
+  the classifier in `ProbabilityEstimator` and the metric in
+  `probability_scorer`, or in `probability_scorer_with_weights` when there are
+  sample weights. This works with cross-validation, both searches, the two
+  curves, and permutation importance.
+- The `PredictProbabilities` trait, implemented by every classifier that
+  predicts probabilities and by pipelines that end in one.
+
 ## 0.2.0 (2026-12-26)
 
 ### Added
