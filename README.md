@@ -28,6 +28,7 @@ The current foundation provides:
 - independent per-fold cross-validation scoring;
 - deterministic hyperparameter-grid expansion;
 - deterministic cross-validated grid search and ranking;
+- model selection by class probabilities, such as with ROC AUC or log loss;
 - optional `serde` and deterministic Rayon model-selection and random-forest
   training features;
 - ordinary least-squares linear regression backed by column-pivoted QR;

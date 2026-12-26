@@ -3,11 +3,11 @@
 
 use machlearn::{Dataset, ParameterGrid, ParameterSet, ParameterValue, ScoreDirection};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
-use crate::callback::{Estimator, Exceptions, Model, Scorer, Target, Targets};
+use crate::callback::{Estimator, Exceptions, Model, Response, Scorer, Target, Targets};
 use crate::error::to_py_err;
 use crate::model_selection::{PyKFold, PyStratifiedKFold};
 
@@ -34,10 +34,15 @@ impl Splitter<'_> {
 
 /// Runs a generic function with a dataset of whichever target type was given.
 macro_rules! with_dataset {
-    ($records:expr, $targets:expr, |$dataset:ident| $body:expr) => {{
+    ($records:expr, $targets:expr, $response:expr, |$dataset:ident| $body:expr) => {{
         let records = $records.as_array().to_owned();
         match $targets {
             Targets::Continuous(targets) => {
+                if matches!($response, Response::Probabilities) {
+                    return Err(PyValueError::new_err(
+                        "probabilities=True needs integer class targets",
+                    ));
+                }
                 let $dataset = Dataset::new(records, targets).map_err(to_py_err)?;
                 $body
             }
@@ -47,6 +52,14 @@ macro_rules! with_dataset {
             }
         }
     }};
+}
+
+const fn response(probabilities: bool) -> Response {
+    if probabilities {
+        Response::Probabilities
+    } else {
+        Response::Predictions
+    }
 }
 
 const fn direction(maximize: bool) -> ScoreDirection {
@@ -67,8 +80,15 @@ const fn direction(maximize: bool) -> ScoreDirection {
 ///
 /// With `sample_weight`, each fold trains with its rows' weights, and
 /// `scorer` receives its test rows' weights as `sample_weight`.
+///
+/// `scorer` is called with `(actual, predicted)`. With `probabilities=True`
+/// it is called with `(actual, probabilities, classes)` instead, using the
+/// estimator's `predict_proba` and `classes`. `multiclass_log_loss` and
+/// `roc_auc_score_ovr` take those arguments, for two or more classes.
 #[pyfunction]
-#[pyo3(signature = (estimator_factory, records, targets, cv, scorer, sample_weight=None))]
+#[pyo3(signature = (
+    estimator_factory, records, targets, cv, scorer, sample_weight=None, *, probabilities=false
+))]
 pub fn cross_validate<'py>(
     estimator_factory: &Bound<'py, PyAny>,
     records: PyReadonlyArray2<'py, f64>,
@@ -76,18 +96,21 @@ pub fn cross_validate<'py>(
     cv: Splitter<'py>,
     scorer: &Bound<'py, PyAny>,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
+    probabilities: bool,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let response = response(probabilities);
     let exceptions = Exceptions::default();
     let estimator = Estimator {
         factory: estimator_factory,
         parameters: None,
+        response,
         exceptions: &exceptions,
     };
     let scorer = Scorer {
         function: scorer,
         exceptions: &exceptions,
     };
-    let result = with_dataset!(records, targets, |dataset| {
+    let result = with_dataset!(records, targets, response, |dataset| {
         let folds = cv.split(&dataset)?;
         match &sample_weight {
             Some(weights) => machlearn::cross_validate_with_weights(
@@ -207,6 +230,7 @@ struct SearchArguments<'a, 'py> {
     scorer: &'a Bound<'py, PyAny>,
     maximize: bool,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
+    probabilities: bool,
 }
 
 fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSearchResult> {
@@ -214,11 +238,13 @@ fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSe
     let candidates = Candidates::new(arguments.param_grid)?;
     let grid = &candidates.grid;
     let direction = direction(arguments.maximize);
+    let response = response(arguments.probabilities);
     let exceptions = Exceptions::default();
     let factory = |set: &ParameterSet| {
         Ok(Estimator {
             factory: arguments.estimator_factory,
             parameters: Some(exceptions.record(candidates.parameters(py, set))?),
+            response,
             exceptions: &exceptions,
         })
     };
@@ -227,7 +253,7 @@ fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSe
         exceptions: &exceptions,
     };
 
-    let result = with_dataset!(arguments.records, arguments.targets, |dataset| {
+    let result = with_dataset!(arguments.records, arguments.targets, response, |dataset| {
         let folds = arguments.cv.split(&dataset)?;
         if let Some(weights) = &arguments.sample_weight {
             let weights = weights.as_array();
@@ -287,7 +313,8 @@ fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSe
 /// error or a loss. The other arguments are as for `cross_validate`.
 #[pyfunction]
 #[pyo3(signature = (
-    estimator_factory, param_grid, records, targets, cv, scorer, *, maximize, sample_weight=None
+    estimator_factory, param_grid, records, targets, cv, scorer, *, maximize, sample_weight=None,
+    probabilities=false
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn grid_search<'py>(
@@ -299,6 +326,7 @@ pub fn grid_search<'py>(
     scorer: &Bound<'py, PyAny>,
     maximize: bool,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
+    probabilities: bool,
 ) -> PyResult<PyGridSearchResult> {
     search(
         Search::All,
@@ -311,6 +339,7 @@ pub fn grid_search<'py>(
             scorer,
             maximize,
             sample_weight,
+            probabilities,
         },
     )
 }
@@ -320,7 +349,7 @@ pub fn grid_search<'py>(
 #[pyfunction]
 #[pyo3(signature = (
     estimator_factory, param_grid, records, targets, cv, scorer, *, n_iter, maximize, seed=42,
-    sample_weight=None
+    sample_weight=None, probabilities=false
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn randomized_search<'py>(
@@ -334,6 +363,7 @@ pub fn randomized_search<'py>(
     maximize: bool,
     seed: u64,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
+    probabilities: bool,
 ) -> PyResult<PyGridSearchResult> {
     search(
         Search::Sampled { n_iter, seed },
@@ -346,6 +376,7 @@ pub fn randomized_search<'py>(
             scorer,
             maximize,
             sample_weight,
+            probabilities,
         },
     )
 }
@@ -366,6 +397,10 @@ fn curve_to_py<'py>(py: Python<'py>, curve: &machlearn::CurveScores) -> Curve<'p
 /// `train_sizes` and one column per fold. The other arguments are as for
 /// `cross_validate`.
 #[pyfunction]
+#[pyo3(signature = (
+    estimator_factory, train_sizes, records, targets, cv, scorer, *, probabilities=false
+))]
+#[allow(clippy::too_many_arguments)]
 pub fn learning_curve<'py>(
     estimator_factory: &Bound<'py, PyAny>,
     train_sizes: Vec<usize>,
@@ -373,18 +408,21 @@ pub fn learning_curve<'py>(
     targets: Targets,
     cv: Splitter<'py>,
     scorer: &Bound<'py, PyAny>,
+    probabilities: bool,
 ) -> PyResult<Curve<'py>> {
+    let response = response(probabilities);
     let exceptions = Exceptions::default();
     let estimator = Estimator {
         factory: estimator_factory,
         parameters: None,
+        response,
         exceptions: &exceptions,
     };
     let scorer = Scorer {
         function: scorer,
         exceptions: &exceptions,
     };
-    let result = with_dataset!(records, targets, |dataset| {
+    let result = with_dataset!(records, targets, response, |dataset| {
         let folds = cv.split(&dataset)?;
         machlearn::learning_curve(
             &estimator,
@@ -407,6 +445,11 @@ pub fn learning_curve<'py>(
 /// `param_range` and one column per fold. The other arguments are as for
 /// `cross_validate`.
 #[pyfunction]
+#[pyo3(signature = (
+    estimator_factory, param_name, param_range, records, targets, cv, scorer, *,
+    probabilities=false
+))]
+#[allow(clippy::too_many_arguments)]
 pub fn validation_curve<'py>(
     estimator_factory: &Bound<'py, PyAny>,
     param_name: &str,
@@ -415,9 +458,11 @@ pub fn validation_curve<'py>(
     targets: Targets,
     cv: Splitter<'py>,
     scorer: &Bound<'py, PyAny>,
+    probabilities: bool,
 ) -> PyResult<Curve<'py>> {
     let py = estimator_factory.py();
     let values = param_range.try_iter()?.collect::<PyResult<Vec<_>>>()?;
+    let response = response(probabilities);
     let exceptions = Exceptions::default();
     let factory = |value: &Bound<'py, PyAny>| {
         let parameters = PyDict::new(py);
@@ -425,6 +470,7 @@ pub fn validation_curve<'py>(
         Ok(Estimator {
             factory: estimator_factory,
             parameters: Some(parameters),
+            response,
             exceptions: &exceptions,
         })
     };
@@ -432,7 +478,7 @@ pub fn validation_curve<'py>(
         function: scorer,
         exceptions: &exceptions,
     };
-    let result = with_dataset!(records, targets, |dataset| {
+    let result = with_dataset!(records, targets, response, |dataset| {
         let folds = cv.split(&dataset)?;
         machlearn::validation_curve(&values, factory, &dataset, &folds, |actual, predicted| {
             scorer.score(actual, predicted, None)
@@ -472,9 +518,12 @@ impl PyPermutationImportance {
 ///
 /// Each feature is shuffled `n_repeats` times. A larger importance means the
 /// score got worse by more. Set `maximize` to `False` for a scorer where
-/// lower is better.
+/// lower is better. `probabilities` is as for `cross_validate`.
 #[pyfunction]
-#[pyo3(signature = (model, records, targets, scorer, *, maximize, n_repeats=5, seed=42))]
+#[pyo3(signature = (
+    model, records, targets, scorer, *, maximize, n_repeats=5, seed=42, probabilities=false
+))]
+#[allow(clippy::too_many_arguments)]
 pub fn permutation_importance<'py>(
     model: &Bound<'py, PyAny>,
     records: PyReadonlyArray2<'py, f64>,
@@ -483,15 +532,17 @@ pub fn permutation_importance<'py>(
     maximize: bool,
     n_repeats: usize,
     seed: u64,
+    probabilities: bool,
 ) -> PyResult<PyPermutationImportance> {
+    let response = response(probabilities);
     let exceptions = Exceptions::default();
     let scorer = Scorer {
         function: scorer,
         exceptions: &exceptions,
     };
-    let result = with_dataset!(records, targets, |dataset| {
+    let result = with_dataset!(records, targets, response, |dataset| {
         machlearn::permutation_importance(
-            &Model::new(model.clone(), &exceptions),
+            &Model::trained_on(&dataset, model.clone(), response, &exceptions),
             &dataset,
             |actual, predicted| scorer.score(actual, predicted, None),
             direction(maximize),

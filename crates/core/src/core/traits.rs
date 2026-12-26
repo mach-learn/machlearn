@@ -1,4 +1,4 @@
-use ndarray::ArrayView1;
+use ndarray::{Array2, ArrayView1, ArrayView2};
 
 use crate::core::Result;
 
@@ -52,6 +52,39 @@ pub trait Predict<X> {
     /// Returns an error when the features are incompatible with the fitted
     /// model or prediction cannot produce a valid output.
     fn predict(&self, features: X) -> Result<Self::Output>;
+}
+
+/// Predicts class probabilities from a fitted classifier.
+///
+/// Implement this next to [`Predict`] to score a custom classifier by its
+/// probabilities in cross-validation and hyperparameter search.
+pub trait PredictProbabilities {
+    /// The type of the class labels.
+    type Label;
+
+    /// Returns the classes in sorted order.
+    fn classes(&self) -> &[Self::Label];
+
+    /// Predicts one row per record and one column per class, in the order of
+    /// [`Self::classes`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the records are incompatible with the fitted
+    /// model or prediction cannot produce valid probabilities.
+    fn predict_probabilities(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>>;
+}
+
+impl<Model: PredictProbabilities> PredictProbabilities for &Model {
+    type Label = Model::Label;
+
+    fn classes(&self) -> &[Self::Label] {
+        (**self).classes()
+    }
+
+    fn predict_probabilities(&self, records: ArrayView2<'_, f64>) -> Result<Array2<f64>> {
+        (**self).predict_probabilities(records)
+    }
 }
 
 /// Transforms input data using fitted preprocessing state.

@@ -523,6 +523,8 @@ class Pipeline:
     def predict(self, records: NDArray[np.float64]) -> NDArray[Any]: ...
     def predict_proba(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
     @property
+    def classes(self) -> NDArray[np.int64]: ...
+    @property
     def steps(self) -> list[Any]: ...
     @property
     def estimator(self) -> Any | None: ...
@@ -725,6 +727,8 @@ def cross_validate(
     cv: KFold | StratifiedKFold,
     scorer: Callable[..., float],
     sample_weight: NDArray[np.float64] | None = None,
+    *,
+    probabilities: bool = False,
 ) -> NDArray[np.float64]: ...
 def grid_search(
     estimator_factory: Callable[..., Any],
@@ -736,6 +740,7 @@ def grid_search(
     *,
     maximize: bool,
     sample_weight: NDArray[np.float64] | None = None,
+    probabilities: bool = False,
 ) -> GridSearchResult: ...
 def randomized_search(
     estimator_factory: Callable[..., Any],
@@ -749,6 +754,7 @@ def randomized_search(
     maximize: bool,
     seed: int = 42,
     sample_weight: NDArray[np.float64] | None = None,
+    probabilities: bool = False,
 ) -> GridSearchResult: ...
 def learning_curve(
     estimator_factory: Callable[[], Any],
@@ -757,6 +763,8 @@ def learning_curve(
     targets: NDArray[np.int64] | NDArray[np.float64],
     cv: KFold | StratifiedKFold,
     scorer: Callable[..., float],
+    *,
+    probabilities: bool = False,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
 def validation_curve(
     estimator_factory: Callable[..., Any],
@@ -766,6 +774,8 @@ def validation_curve(
     targets: NDArray[np.int64] | NDArray[np.float64],
     cv: KFold | StratifiedKFold,
     scorer: Callable[..., float],
+    *,
+    probabilities: bool = False,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
 def permutation_importance(
     model: _Predictor,
@@ -776,4 +786,5 @@ def permutation_importance(
     maximize: bool,
     n_repeats: int = 5,
     seed: int = 42,
+    probabilities: bool = False,
 ) -> PermutationImportance: ...

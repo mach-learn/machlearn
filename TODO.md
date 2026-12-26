@@ -123,6 +123,8 @@ Status markers:
 - [x] Multiclass log loss and one-vs-rest ROC AUC
 - [x] Randomized hyperparameter search
 - [x] Learning-curve and validation-curve utilities
+- [x] Score class probabilities in cross-validation, searches, curves, and
+      permutation importance
 
 ## 15. Release and ecosystem
 

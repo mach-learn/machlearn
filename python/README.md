@@ -137,8 +137,15 @@ train and score each model:
   too if they follow the same convention.
 - `cv` is a `KFold` or `StratifiedKFold` object.
 - The **scorer** is called with `(actual, predicted)`, so most metrics here
-  work directly. It receives predictions, not probabilities, so log loss and
-  ROC AUC cannot be used.
+  work directly.
+- With `probabilities=True`, the scorer is called with
+  `(actual, probabilities, classes)` instead, so classifiers can be compared by
+  ROC AUC or log loss. `roc_auc_score_ovr` and `multiclass_log_loss` work
+  directly, for two classes as well as for more. This needs integer targets and
+  an estimator with `predict_proba` and `classes` (or `classes_`), so
+  `KNeighborsClassifier` cannot be used. Prefer `StratifiedKFold` here: log loss
+  fails if a class is missing from a fold's training rows, and ROC AUC if one is
+  missing from its test rows.
 - `maximize` has no default, because the wrong direction would silently pick
   the worst model. Use `maximize=False` for errors and losses.
 - With `sample_weight`, both `fit` and the scorer also receive a
@@ -273,6 +280,24 @@ print(result.best.params, result.best.mean_score)
 
 The scaler is trained again inside every fold, so nothing is learned from the
 test rows.
+
+To choose a classifier by its probabilities, pass `probabilities=True`:
+
+```python
+labels = (targets > 0).astype(np.int64)
+
+result = mach_learn.grid_search(
+    mach_learn.RandomForestClassifier,
+    {"max_depth": [1, 3, 5]},
+    records,
+    labels,
+    mach_learn.StratifiedKFold(5, shuffle=True, seed=7),
+    mach_learn.roc_auc_score_ovr,
+    maximize=True,
+    probabilities=True,
+)
+print(result.best.params, result.best.mean_score)
+```
 
 ## Example: manual cross-validation with KFold
 
