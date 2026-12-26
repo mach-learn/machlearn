@@ -2,6 +2,16 @@ use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::prelude::*;
 
 use crate::error::to_py_err;
+use crate::options::{ZeroDivision, parse_averaging, parse_zero_division};
+
+fn metric_options(
+    average: &str,
+    zero_division: &ZeroDivision,
+) -> PyResult<machlearn::ClassificationMetricOptions> {
+    Ok(machlearn::ClassificationMetricOptions::new()
+        .with_averaging(parse_averaging(average)?)
+        .with_zero_division(parse_zero_division(zero_division)?))
+}
 
 /// Fraction of predicted labels that exactly match the actual labels.
 #[pyfunction]
@@ -56,67 +66,70 @@ pub fn r2_score(
 }
 
 /// Precision: of the rows predicted positive, the fraction actually
-/// positive (macro-averaged across classes for more than two classes).
+/// positive, averaged across all classes, including for two classes.
+///
+/// `average` is `"macro"`, `"weighted"`, or `"micro"`. `zero_division` is the
+/// value of a class with nothing to divide by (`0` or `1`), or `"error"`.
 #[pyfunction]
-#[pyo3(signature = (actual, predicted, sample_weight=None))]
+#[pyo3(signature = (actual, predicted, sample_weight=None, *, average="macro", zero_division=ZeroDivision::Value(0)))]
 pub fn precision_score(
     actual: PyReadonlyArray1<'_, i64>,
     predicted: PyReadonlyArray1<'_, i64>,
     sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    average: &str,
+    zero_division: ZeroDivision,
 ) -> PyResult<f64> {
     let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    let options = metric_options(average, &zero_division)?;
     match sample_weight {
-        Some(weights) => machlearn::precision_score_with_weights(
-            actual,
-            predicted,
-            weights.as_array(),
-            machlearn::ClassificationMetricOptions::new(),
-        ),
-        None => machlearn::precision_score(actual, predicted),
+        Some(weights) => {
+            machlearn::precision_score_with_weights(actual, predicted, weights.as_array(), options)
+        }
+        None => machlearn::precision_score_with_options(actual, predicted, options),
     }
     .map_err(to_py_err)
 }
 
 /// Recall: of the rows actually positive, the fraction predicted positive
-/// (macro-averaged across classes for more than two classes).
+/// averaged across all classes. The options are as for `precision_score`.
 #[pyfunction]
-#[pyo3(signature = (actual, predicted, sample_weight=None))]
+#[pyo3(signature = (actual, predicted, sample_weight=None, *, average="macro", zero_division=ZeroDivision::Value(0)))]
 pub fn recall_score(
     actual: PyReadonlyArray1<'_, i64>,
     predicted: PyReadonlyArray1<'_, i64>,
     sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    average: &str,
+    zero_division: ZeroDivision,
 ) -> PyResult<f64> {
     let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    let options = metric_options(average, &zero_division)?;
     match sample_weight {
-        Some(weights) => machlearn::recall_score_with_weights(
-            actual,
-            predicted,
-            weights.as_array(),
-            machlearn::ClassificationMetricOptions::new(),
-        ),
-        None => machlearn::recall_score(actual, predicted),
+        Some(weights) => {
+            machlearn::recall_score_with_weights(actual, predicted, weights.as_array(), options)
+        }
+        None => machlearn::recall_score_with_options(actual, predicted, options),
     }
     .map_err(to_py_err)
 }
 
-/// The harmonic mean of precision and recall (macro-averaged across
-/// classes for more than two classes).
+/// The harmonic mean of precision and recall, averaged across all classes.
+/// The options are as for `precision_score`.
 #[pyfunction]
-#[pyo3(signature = (actual, predicted, sample_weight=None))]
+#[pyo3(signature = (actual, predicted, sample_weight=None, *, average="macro", zero_division=ZeroDivision::Value(0)))]
 pub fn f1_score(
     actual: PyReadonlyArray1<'_, i64>,
     predicted: PyReadonlyArray1<'_, i64>,
     sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    average: &str,
+    zero_division: ZeroDivision,
 ) -> PyResult<f64> {
     let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    let options = metric_options(average, &zero_division)?;
     match sample_weight {
-        Some(weights) => machlearn::f1_score_with_weights(
-            actual,
-            predicted,
-            weights.as_array(),
-            machlearn::ClassificationMetricOptions::new(),
-        ),
-        None => machlearn::f1_score(actual, predicted),
+        Some(weights) => {
+            machlearn::f1_score_with_weights(actual, predicted, weights.as_array(), options)
+        }
+        None => machlearn::f1_score_with_options(actual, predicted, options),
     }
     .map_err(to_py_err)
 }
@@ -324,32 +337,37 @@ impl PyClassificationReport {
     }
 }
 
-/// Builds a per-class report. A metric with nothing to divide by is zero.
+/// Builds a per-class report. `zero_division` is the value of a metric with
+/// nothing to divide by (`0` or `1`), or `"error"`.
 ///
 /// `support` holds integer row counts, or total weights when `sample_weight`
 /// is given.
 #[pyfunction]
-#[pyo3(signature = (actual, predicted, sample_weight=None))]
+#[pyo3(signature = (actual, predicted, sample_weight=None, *, zero_division=ZeroDivision::Value(0)))]
 pub fn classification_report(
     py: Python<'_>,
     actual: PyReadonlyArray1<'_, i64>,
     predicted: PyReadonlyArray1<'_, i64>,
     sample_weight: Option<PyReadonlyArray1<'_, f64>>,
+    zero_division: ZeroDivision,
 ) -> PyResult<PyClassificationReport> {
     let (actual, predicted) = (actual.as_array(), predicted.as_array());
+    let zero_division = parse_zero_division(&zero_division)?;
     if let Some(weights) = sample_weight {
         let report = machlearn::classification_report_with_weights(
             actual,
             predicted,
             weights.as_array(),
-            machlearn::ZeroDivision::Zero,
+            zero_division,
         )
         .map_err(to_py_err)?;
         Ok(PyClassificationReport::new(py, &report, |support| {
             support.into_pyarray(py).into_any().unbind()
         }))
     } else {
-        let report = machlearn::classification_report(actual, predicted).map_err(to_py_err)?;
+        let report =
+            machlearn::classification_report_with_zero_division(actual, predicted, zero_division)
+                .map_err(to_py_err)?;
         Ok(PyClassificationReport::new(py, &report, |support| {
             let support: Vec<i64> = support.into_iter().map(|count| count as i64).collect();
             support.into_pyarray(py).into_any().unbind()

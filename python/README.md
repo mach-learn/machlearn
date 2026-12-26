@@ -71,10 +71,35 @@ implement (`NaN` breaks a total order). Integer labels sidestep that
 without introducing a second public `Dataset` type in this phase.
 
 Every estimator, transformer, metric, and model-selection function in the Rust
-crate is bound, but not every option: tree and forest seeds and leaf sizes,
-iterative solver tolerances, and the averaging mode of precision, recall, and
-F1 still use the Rust defaults. Feature importances, model saving, and CSV and
-Arrow loading are not available from Python either.
+crate is bound, with all of its options. Some fitted results are not, such as
+class probabilities from single trees and forests, and k-means centroids. Model
+saving and CSV and Arrow loading are not available from Python either.
+
+## Estimator options
+
+These options are keyword-only, and their defaults are the Rust ones:
+
+| Estimators | Options |
+| --- | --- |
+| Decision trees, random forests, boosting | `min_samples_split`, `min_samples_leaf` |
+| Random forests | `max_features` (`None` for all, `"sqrt"`, `"log2"`, or a count), `seed` |
+| `AdaBoostClassifier` | `max_depth` |
+| `LogisticRegression` | `alpha` (L2 penalty), `max_iterations`, `tolerance` |
+| `MulticlassLogisticRegression`, `LassoRegression`, `ElasticNetRegression` | `max_iterations`, `tolerance` |
+| `KMeans` | `init` (`"k-means++"` or `"random"`), `max_iterations`, `tolerance`, `seed` |
+| `GaussianMixture` | `max_iterations`, `tolerance`, `reg_covar`, `seed` |
+| `KNeighborsRegressor`, `KNeighborsClassifier` | `weights` (`"uniform"` or `"distance"`) |
+| `GaussianNaiveBayes` | `var_smoothing` |
+
+`precision_score`, `recall_score`, and `f1_score` take `average` (`"macro"`,
+`"weighted"`, or `"micro"`) and `zero_division` (`0`, `1`, or `"error"`).
+`classification_report` takes `zero_division`. The default average is
+`"macro"`, also for two classes, where scikit-learn's default scores only the
+positive class.
+
+Fitted decision trees and random forests have a `feature_importances` array
+that sums to one. Boosting models don't; use `permutation_importance`, which
+works with any model.
 
 ## Model selection
 

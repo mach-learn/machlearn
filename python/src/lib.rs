@@ -11,10 +11,10 @@ mod metrics;
 mod model_selection;
 mod naive_bayes;
 mod neighbors;
+mod options;
 mod pipeline;
 mod preprocessing;
 mod trees;
-mod weights;
 
 use pyo3::prelude::*;
 

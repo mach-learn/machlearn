@@ -20,11 +20,14 @@ pub struct PyGaussianNaiveBayes {
 #[pymethods]
 impl PyGaussianNaiveBayes {
     #[new]
-    fn new() -> Self {
-        Self {
-            config: machlearn::GaussianNaiveBayes::new(),
+    #[pyo3(signature = (*, var_smoothing=1e-9))]
+    fn new(var_smoothing: f64) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::GaussianNaiveBayes::new()
+                .with_var_smoothing(var_smoothing)
+                .map_err(to_py_err)?,
             fitted: None,
-        }
+        })
     }
 
     /// Fits the model to `records` and integer `targets`.

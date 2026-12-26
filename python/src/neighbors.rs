@@ -4,8 +4,12 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
+use crate::options::parse_weighting;
 
-/// Distance-weighted k-nearest-neighbors regression.
+/// K-nearest-neighbors regression.
+///
+/// `weights` is `"uniform"` to count every neighbor equally, or `"distance"`
+/// to give closer neighbors more influence.
 #[pyclass(name = "KNeighborsRegressor")]
 pub struct PyKNeighborsRegressor {
     config: machlearn::KNeighborsRegressor,
@@ -15,9 +19,12 @@ pub struct PyKNeighborsRegressor {
 #[pymethods]
 impl PyKNeighborsRegressor {
     #[new]
-    fn new(n_neighbors: usize) -> PyResult<Self> {
+    #[pyo3(signature = (n_neighbors, *, weights="uniform"))]
+    fn new(n_neighbors: usize, weights: &str) -> PyResult<Self> {
         Ok(Self {
-            config: machlearn::KNeighborsRegressor::new(n_neighbors).map_err(to_py_err)?,
+            config: machlearn::KNeighborsRegressor::new(n_neighbors)
+                .map_err(to_py_err)?
+                .with_weighting(parse_weighting(weights)?),
             fitted: None,
         })
     }
@@ -43,7 +50,10 @@ impl PyKNeighborsRegressor {
     }
 }
 
-/// Distance-weighted k-nearest-neighbors classification.
+/// K-nearest-neighbors classification.
+///
+/// `weights` is `"uniform"` to count every neighbor equally, or `"distance"`
+/// to give closer neighbors more influence.
 ///
 /// `fit` takes raw `records`/integer `targets` arrays rather than a
 /// `Dataset`, for the same reason as `LogisticRegression`:
@@ -58,9 +68,12 @@ pub struct PyKNeighborsClassifier {
 #[pymethods]
 impl PyKNeighborsClassifier {
     #[new]
-    fn new(n_neighbors: usize) -> PyResult<Self> {
+    #[pyo3(signature = (n_neighbors, *, weights="uniform"))]
+    fn new(n_neighbors: usize, weights: &str) -> PyResult<Self> {
         Ok(Self {
-            config: machlearn::KNeighborsClassifier::new(n_neighbors).map_err(to_py_err)?,
+            config: machlearn::KNeighborsClassifier::new(n_neighbors)
+                .map_err(to_py_err)?
+                .with_weighting(parse_weighting(weights)?),
             fitted: None,
         })
     }

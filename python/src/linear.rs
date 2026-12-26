@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
-use crate::weights::parse_class_weight;
+use crate::options::parse_class_weight;
 
 /// Ordinary least-squares linear regression.
 #[pyclass(name = "LinearRegression")]
@@ -92,12 +92,24 @@ pub struct PyLogisticRegression {
 #[pymethods]
 impl PyLogisticRegression {
     #[new]
-    #[pyo3(signature = (fit_intercept=true, class_weight=None))]
-    fn new(fit_intercept: bool, class_weight: Option<&str>) -> PyResult<Self> {
+    #[pyo3(signature = (fit_intercept=true, class_weight=None, *, alpha=1.0, max_iterations=100, tolerance=1e-10))]
+    fn new(
+        fit_intercept: bool,
+        class_weight: Option<&str>,
+        alpha: f64,
+        max_iterations: usize,
+        tolerance: f64,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::LogisticRegression::new()
                 .with_intercept(fit_intercept)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_regularization(alpha)
+                .map_err(to_py_err)?
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -265,12 +277,21 @@ pub struct PyLassoRegression {
 #[pymethods]
 impl PyLassoRegression {
     #[new]
-    #[pyo3(signature = (alpha, fit_intercept=true))]
-    fn new(alpha: f64, fit_intercept: bool) -> PyResult<Self> {
+    #[pyo3(signature = (alpha, fit_intercept=true, *, max_iterations=1000, tolerance=1e-4))]
+    fn new(
+        alpha: f64,
+        fit_intercept: bool,
+        max_iterations: usize,
+        tolerance: f64,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::LassoRegression::new(alpha)
                 .map_err(to_py_err)?
-                .with_intercept(fit_intercept),
+                .with_intercept(fit_intercept)
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -335,12 +356,22 @@ pub struct PyElasticNetRegression {
 #[pymethods]
 impl PyElasticNetRegression {
     #[new]
-    #[pyo3(signature = (alpha, l1_ratio, fit_intercept=true))]
-    fn new(alpha: f64, l1_ratio: f64, fit_intercept: bool) -> PyResult<Self> {
+    #[pyo3(signature = (alpha, l1_ratio, fit_intercept=true, *, max_iterations=1000, tolerance=1e-4))]
+    fn new(
+        alpha: f64,
+        l1_ratio: f64,
+        fit_intercept: bool,
+        max_iterations: usize,
+        tolerance: f64,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::ElasticNetRegression::new(alpha, l1_ratio)
                 .map_err(to_py_err)?
-                .with_intercept(fit_intercept),
+                .with_intercept(fit_intercept)
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
@@ -496,14 +527,24 @@ impl PyMulticlassLogisticRegression {
 #[pymethods]
 impl PyMulticlassLogisticRegression {
     #[new]
-    #[pyo3(signature = (alpha=1.0, fit_intercept=true, class_weight=None))]
-    fn new(alpha: f64, fit_intercept: bool, class_weight: Option<&str>) -> PyResult<Self> {
+    #[pyo3(signature = (alpha=1.0, fit_intercept=true, class_weight=None, *, max_iterations=100, tolerance=1e-10))]
+    fn new(
+        alpha: f64,
+        fit_intercept: bool,
+        class_weight: Option<&str>,
+        max_iterations: usize,
+        tolerance: f64,
+    ) -> PyResult<Self> {
         Ok(Self {
             config: machlearn::MulticlassLogisticRegression::new()
                 .with_regularization(alpha)
                 .map_err(to_py_err)?
                 .with_intercept(fit_intercept)
-                .with_class_weight(parse_class_weight(class_weight)?),
+                .with_class_weight(parse_class_weight(class_weight)?)
+                .with_max_iterations(max_iterations)
+                .map_err(to_py_err)?
+                .with_tolerance(tolerance)
+                .map_err(to_py_err)?,
             fitted: None,
         })
     }
