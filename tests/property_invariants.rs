@@ -4,12 +4,12 @@
 use machlearn::{
     AdaBoostClassifier, BernoulliNaiveBayes, DBSCAN, Dataset, DecisionTreeRegressor,
     ElasticNetRegression, GaussianMixture, GradientBoostingClassifier, GradientBoostingRegressor,
-    KFold, KMeans, LassoRegression, LinearDiscriminantAnalysis, MinMaxScaler,
+    GroupKFold, KFold, KMeans, LassoRegression, LinearDiscriminantAnalysis, MinMaxScaler,
     MulticlassGradientBoostingClassifier, MultinomialNaiveBayes, OneHotEncoder, PolynomialFeatures,
     PrincipalComponentAnalysis, ScoreDirection, SelectKBest, SplitOptions, StandardScaler,
-    VarianceThreshold, accuracy_score, f_regression, learning_curve, mean_absolute_error,
-    mean_squared_error, multiclass_log_loss, permutation_importance, roc_auc_score_ovr,
-    root_mean_squared_error, train_test_split, validation_curve,
+    TimeSeriesSplit, VarianceThreshold, accuracy_score, f_regression, learning_curve,
+    mean_absolute_error, mean_squared_error, multiclass_log_loss, permutation_importance,
+    roc_auc_score_ovr, root_mean_squared_error, train_test_split, validation_curve,
 };
 use ndarray::{Array1, Array2};
 use proptest::prelude::*;
@@ -97,6 +97,61 @@ proptest! {
         for &value in &transformed {
             prop_assert!((-1.0e-9..=1.0 + 1.0e-9).contains(&value));
         }
+    }
+
+    /// `GroupKFold` tests every row exactly once and never splits a group
+    /// between the training and test rows of a fold.
+    #[test]
+    fn group_k_fold_never_splits_a_group(
+        groups in proptest::collection::vec(0_u8..12, 1..60),
+        n_splits in 2_usize..6,
+    ) {
+        let Ok(folds) = GroupKFold::new(n_splits).unwrap().split(&groups) else {
+            return Ok(()); // Fewer groups than folds is a documented error.
+        };
+        let mut tested = Vec::new();
+        for fold in &folds {
+            prop_assert_eq!(fold.train_size() + fold.test_size(), groups.len());
+            prop_assert!(fold.test_size() > 0);
+            for &test in fold.test_indices() {
+                prop_assert!(fold.train_indices().iter().all(|&train| groups[train] != groups[test]));
+            }
+            tested.extend_from_slice(fold.test_indices());
+        }
+        tested.sort_unstable();
+        prop_assert_eq!(tested, (0..groups.len()).collect::<Vec<_>>());
+    }
+
+    /// `TimeSeriesSplit` never trains on a row at or after the test rows, or
+    /// within the gap before them, and accounts for every row.
+    #[test]
+    fn time_series_split_never_trains_on_the_future(
+        n_samples in 0_usize..60,
+        n_splits in 2_usize..6,
+        max_train_size in proptest::option::of(1_usize..20),
+        test_size in proptest::option::of(1_usize..10),
+        gap in 0_usize..6,
+    ) {
+        let splitter = TimeSeriesSplit::new(n_splits)
+            .unwrap()
+            .with_max_train_size(max_train_size)
+            .unwrap()
+            .with_test_size(test_size)
+            .unwrap()
+            .with_gap(gap);
+        let Ok(folds) = splitter.split(n_samples) else {
+            return Ok(()); // Too few rows is a documented error.
+        };
+        prop_assert_eq!(folds.len(), n_splits);
+        for fold in &folds {
+            let last_train = fold.train_indices().iter().max().unwrap();
+            let first_test = fold.test_indices().iter().min().unwrap();
+            prop_assert_eq!(last_train + gap + 1, *first_test);
+            prop_assert!(max_train_size.is_none_or(|size| fold.train_size() <= size));
+            let used = fold.train_size() + fold.test_size();
+            prop_assert_eq!(used + fold.unused_indices().len(), n_samples);
+        }
+        prop_assert_eq!(folds[n_splits - 1].test_indices().last(), Some(&(n_samples - 1)));
     }
 
     /// `train_test_split` never gains or loses samples: every original row

@@ -52,7 +52,8 @@ library. It exposes:
   `multiclass_log_loss`, `roc_auc_score_ovr`, and `classification_report`
   (per-class arrays, plus `.accuracy`)
 - `KFold`/`StratifiedKFold` — `.split(...)` returns
-  `[(train_indices, test_indices), ...]`
+  `[(train_indices, test_indices), ...]`. So do `GroupKFold`, given each row's
+  group, and `TimeSeriesSplit`, for rows in time order
 - `cross_validate`, `grid_search`, `randomized_search`, `learning_curve`,
   `validation_curve`, and `permutation_importance` (see
   [Model selection](#model-selection))
@@ -135,7 +136,14 @@ train and score each model:
   `fit(records, targets)`, as the classifiers here expect. Float targets call
   `fit(Dataset(records, targets))`, as the regressors do. Your own classes work
   too if they follow the same convention.
-- `cv` is a `KFold` or `StratifiedKFold` object.
+- `cv` decides which rows each model is tested on:
+  - `KFold`, for rows that are independent of each other
+  - `StratifiedKFold`, to keep the class proportions in every fold
+  - `GroupKFold`, when several rows belong to the same person or device. Pass
+    each row's group as `groups`, and no group is in both the training and test
+    rows of a fold.
+  - `TimeSeriesSplit`, for rows sorted from oldest to newest. Every fold trains
+    only on rows before its test rows.
 - The **scorer** is called with `(actual, predicted)`, so most metrics here
   work directly.
 - With `probabilities=True`, the scorer is called with
@@ -297,6 +305,39 @@ result = mach_learn.grid_search(
     probabilities=True,
 )
 print(result.best.params, result.best.mean_score)
+```
+
+## Example: groups and time order
+
+```python
+import numpy as np
+import mach_learn
+
+rng = np.random.default_rng(0)
+records = rng.normal(size=(60, 3))
+targets = records @ np.array([2.0, -1.0, 0.0]) + rng.normal(scale=0.3, size=60)
+
+# Five rows for each of twelve patients: test on patients not trained on.
+patients = np.repeat(np.arange(12), 5)
+scores = mach_learn.cross_validate(
+    mach_learn.LinearRegression,
+    records,
+    targets,
+    mach_learn.GroupKFold(4),
+    mach_learn.r2_score,
+    groups=patients,
+)
+print("new patients:", scores.mean())
+
+# Rows in time order: test on the future, skipping two rows in between.
+scores = mach_learn.cross_validate(
+    mach_learn.LinearRegression,
+    records,
+    targets,
+    mach_learn.TimeSeriesSplit(4, gap=2),
+    mach_learn.r2_score,
+)
+print("future rows:", scores.mean())
 ```
 
 ## Example: manual cross-validation with KFold

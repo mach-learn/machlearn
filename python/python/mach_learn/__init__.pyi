@@ -587,6 +587,29 @@ class StratifiedKFold:
         self, targets: list[int]
     ) -> list[tuple[NDArray[np.int64], NDArray[np.int64]]]: ...
 
+_Groups = NDArray[np.int64] | NDArray[np.str_] | Sequence[int] | Sequence[str]
+
+class GroupKFold:
+    def __init__(self, n_splits: int) -> None: ...
+    def split(
+        self, groups: _Groups
+    ) -> list[tuple[NDArray[np.int64], NDArray[np.int64]]]: ...
+
+class TimeSeriesSplit:
+    def __init__(
+        self,
+        n_splits: int,
+        *,
+        max_train_size: int | None = None,
+        test_size: int | None = None,
+        gap: int = 0,
+    ) -> None: ...
+    def split(
+        self, n_samples: int
+    ) -> list[tuple[NDArray[np.int64], NDArray[np.int64]]]: ...
+
+_Splitter = KFold | StratifiedKFold | GroupKFold | TimeSeriesSplit
+
 def accuracy_score(
     actual: NDArray[np.int64],
     predicted: NDArray[np.int64],
@@ -724,30 +747,32 @@ def cross_validate(
     estimator_factory: Callable[[], Any],
     records: NDArray[np.float64],
     targets: NDArray[np.int64] | NDArray[np.float64],
-    cv: KFold | StratifiedKFold,
+    cv: _Splitter,
     scorer: Callable[..., float],
     sample_weight: NDArray[np.float64] | None = None,
     *,
     probabilities: bool = False,
+    groups: _Groups | None = None,
 ) -> NDArray[np.float64]: ...
 def grid_search(
     estimator_factory: Callable[..., Any],
     param_grid: dict[str, Any],
     records: NDArray[np.float64],
     targets: NDArray[np.int64] | NDArray[np.float64],
-    cv: KFold | StratifiedKFold,
+    cv: _Splitter,
     scorer: Callable[..., float],
     *,
     maximize: bool,
     sample_weight: NDArray[np.float64] | None = None,
     probabilities: bool = False,
+    groups: _Groups | None = None,
 ) -> GridSearchResult: ...
 def randomized_search(
     estimator_factory: Callable[..., Any],
     param_grid: dict[str, Any],
     records: NDArray[np.float64],
     targets: NDArray[np.int64] | NDArray[np.float64],
-    cv: KFold | StratifiedKFold,
+    cv: _Splitter,
     scorer: Callable[..., float],
     *,
     n_iter: int,
@@ -755,16 +780,18 @@ def randomized_search(
     seed: int = 42,
     sample_weight: NDArray[np.float64] | None = None,
     probabilities: bool = False,
+    groups: _Groups | None = None,
 ) -> GridSearchResult: ...
 def learning_curve(
     estimator_factory: Callable[[], Any],
     train_sizes: Sequence[int],
     records: NDArray[np.float64],
     targets: NDArray[np.int64] | NDArray[np.float64],
-    cv: KFold | StratifiedKFold,
+    cv: _Splitter,
     scorer: Callable[..., float],
     *,
     probabilities: bool = False,
+    groups: _Groups | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
 def validation_curve(
     estimator_factory: Callable[..., Any],
@@ -772,10 +799,11 @@ def validation_curve(
     param_range: Iterable[Any],
     records: NDArray[np.float64],
     targets: NDArray[np.int64] | NDArray[np.float64],
-    cv: KFold | StratifiedKFold,
+    cv: _Splitter,
     scorer: Callable[..., float],
     *,
     probabilities: bool = False,
+    groups: _Groups | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
 def permutation_importance(
     model: _Predictor,

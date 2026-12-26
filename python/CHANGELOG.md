@@ -12,6 +12,9 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
   `permutation_importance`. The scorer then receives class probabilities, so
   models can be compared by ROC AUC or log loss.
 - `classes` for a `Pipeline` that ends in a classifier.
+- `GroupKFold`, which keeps related rows together, with a `groups` argument for
+  the cross-validation, search, and curve functions.
+- `TimeSeriesSplit`, which only trains on rows before the test rows.
 
 ## 0.3.0 (2026-12-26)
 
