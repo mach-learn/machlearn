@@ -82,7 +82,7 @@ fn regression_matches_scikit_learn() {
     assert_eq!(model.n_iterations(), 5);
     assert_eq!(model.n_leaves(), 20);
     assert_eq!(model.training_losses().len(), 6);
-    assert!(model.validation_losses().is_empty());
+    assert_eq!(model.validation_losses(), [0.0; 0]);
 }
 
 fn small_classifier() -> HistGradientBoostingClassifier {
