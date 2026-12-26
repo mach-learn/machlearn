@@ -1,5 +1,16 @@
 # MachLearn
 
+[![Rust](https://github.com/mach-learn/machlearn/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/mach-learn/machlearn/actions/workflows/rust.yml)
+[![Python](https://github.com/mach-learn/machlearn/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/mach-learn/machlearn/actions/workflows/python.yml)
+[![Crates.io downloads](https://img.shields.io/crates/d/machlearn.svg)](https://crates.io/crates/machlearn)
+[![Crates.io version](https://img.shields.io/crates/v/machlearn.svg)](https://crates.io/crates/machlearn)
+
+**[Website](https://mach-learn.github.io/machlearn/)** |
+**[GitHub](https://github.com/mach-learn/machlearn)** |
+**[crates.io](https://crates.io/crates/machlearn)** |
+**[PyPI](https://pypi.org/project/machlearn-rs/)** |
+**[API docs](https://docs.rs/machlearn)**
+
 > [!WARNING]
 > MachLearn is under active development and testing. APIs may change without
 > notice between versions, and it has not yet reached a stable `1.0` release.
