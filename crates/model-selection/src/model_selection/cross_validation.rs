@@ -234,13 +234,18 @@ pub(super) fn validate_folds(folds: &[Fold], n_samples: usize) -> Result<()> {
 fn validate_fold(fold: &Fold, fold_index: usize, n_samples: usize) -> Result<()> {
     if fold.train_indices().is_empty()
         || fold.test_indices().is_empty()
-        || fold.train_size() + fold.test_size() != n_samples
+        || fold.train_size() + fold.test_size() + fold.unused_indices().len() != n_samples
     {
         return Err(MlError::InvalidFoldPartition { fold_index });
     }
 
     let mut observed = vec![false; n_samples];
-    for &sample_index in fold.train_indices().iter().chain(fold.test_indices()) {
+    let indices = fold
+        .train_indices()
+        .iter()
+        .chain(fold.test_indices())
+        .chain(fold.unused_indices());
+    for &sample_index in indices {
         let Some(was_observed) = observed.get_mut(sample_index) else {
             return Err(MlError::InvalidFoldPartition { fold_index });
         };

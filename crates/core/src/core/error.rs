@@ -204,6 +204,19 @@ pub enum MlError {
         n_splits: usize,
     },
 
+    /// A group-aware cross-validation has fewer distinct groups than folds.
+    #[error("at least {required} distinct groups are required, but only {actual} were supplied")]
+    InsufficientGroups {
+        /// Minimum number of distinct groups.
+        required: usize,
+        /// Actual number of distinct groups.
+        actual: usize,
+    },
+
+    /// A fixed training or test size for cross-validation folds is zero.
+    #[error("the training and test sizes of a fold must be at least one; received {0}")]
+    InvalidFoldSize(usize),
+
     /// A cross-validation fold is not a complete, disjoint dataset partition.
     #[error("cross-validation fold {fold_index} is not a valid dataset partition")]
     InvalidFoldPartition {

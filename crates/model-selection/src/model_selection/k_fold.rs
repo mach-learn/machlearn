@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use rand::{SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 
@@ -6,12 +8,27 @@ use machlearn_core::core::{MlError, Result};
 /// Indices for one cross-validation training/test partition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+// The names are part of the serialized form.
+#[allow(clippy::struct_field_names)]
 pub struct Fold {
     train_indices: Vec<usize>,
     test_indices: Vec<usize>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    unused_indices: Vec<usize>,
 }
 
 impl Fold {
+    /// Trains on one range of rows and tests on another, leaving out the rest.
+    pub(super) fn from_ranges(n_samples: usize, train: Range<usize>, test: Range<usize>) -> Self {
+        Self {
+            unused_indices: (0..n_samples)
+                .filter(|index| !train.contains(index) && !test.contains(index))
+                .collect(),
+            train_indices: train.collect(),
+            test_indices: test.collect(),
+        }
+    }
+
     pub(super) fn from_test_indices(n_samples: usize, test_indices: Vec<usize>) -> Self {
         let mut is_test = vec![false; n_samples];
         for &index in &test_indices {
@@ -21,6 +38,7 @@ impl Fold {
         Self {
             train_indices,
             test_indices,
+            unused_indices: Vec::new(),
         }
     }
 
@@ -34,6 +52,13 @@ impl Fold {
     #[must_use]
     pub fn test_indices(&self) -> &[usize] {
         &self.test_indices
+    }
+
+    /// Returns indices this fold leaves out, such as the rows after the test
+    /// rows in a [`super::TimeSeriesSplit`]. Most splitters use every row.
+    #[must_use]
+    pub fn unused_indices(&self) -> &[usize] {
+        &self.unused_indices
     }
 
     /// Returns the number of training observations.
@@ -141,6 +166,7 @@ impl KFold {
             folds.push(Fold {
                 train_indices,
                 test_indices,
+                unused_indices: Vec::new(),
             });
             test_start = test_end;
         }

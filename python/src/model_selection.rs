@@ -1,5 +1,7 @@
 use numpy::{IntoPyArray, PyArray1};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use pyo3::types::PyString;
 
 use crate::dataset::PyDataset;
 use crate::error::to_py_err;
@@ -93,6 +95,118 @@ impl PyStratifiedKFold {
     /// for integer class `targets`.
     fn split<'py>(&self, py: Python<'py>, targets: Vec<i64>) -> PyResult<Vec<FoldIndices<'py>>> {
         let folds = self.config.split(&targets).map_err(to_py_err)?;
+        Ok(folds_to_py(py, folds))
+    }
+}
+
+/// The group of every row, as integers or strings.
+pub enum Groups {
+    Integers(Vec<i64>),
+    Strings(Vec<String>),
+}
+
+impl<'py> FromPyObject<'_, 'py> for Groups {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        // Arrays and similar containers are not Python sequences.
+        let groups = if object.hasattr("tolist")? {
+            object.call_method0("tolist")?
+        } else {
+            object.to_owned()
+        };
+        // A string is a sequence of strings, but never meant as groups.
+        if !groups.is_instance_of::<PyString>() {
+            if let Ok(groups) = groups.extract() {
+                return Ok(Self::Integers(groups));
+            }
+            if let Ok(groups) = groups.extract() {
+                return Ok(Self::Strings(groups));
+            }
+        }
+        Err(PyTypeError::new_err(
+            "groups must be a one-dimensional sequence of integers or strings",
+        ))
+    }
+}
+
+impl Groups {
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Integers(groups) => groups.len(),
+            Self::Strings(groups) => groups.len(),
+        }
+    }
+}
+
+/// K-fold cross-validation index splitting that keeps the rows of each group
+/// together, so a model is always tested on groups it has not seen.
+#[pyclass(name = "GroupKFold")]
+pub struct PyGroupKFold {
+    config: machlearn::GroupKFold,
+}
+
+impl PyGroupKFold {
+    pub fn folds(&self, groups: &Groups) -> PyResult<Vec<machlearn::Fold>> {
+        match groups {
+            Groups::Integers(groups) => self.config.split(groups),
+            Groups::Strings(groups) => self.config.split(groups),
+        }
+        .map_err(to_py_err)
+    }
+}
+
+#[pymethods]
+impl PyGroupKFold {
+    #[new]
+    fn new(n_splits: usize) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::GroupKFold::new(n_splits).map_err(to_py_err)?,
+        })
+    }
+
+    /// Returns `[(train_indices, test_indices), ...]`, one pair per fold,
+    /// given the group of every row.
+    fn split<'py>(&self, py: Python<'py>, groups: Groups) -> PyResult<Vec<FoldIndices<'py>>> {
+        Ok(folds_to_py(py, self.folds(&groups)?))
+    }
+}
+
+/// Cross-validation index splitting for rows sorted from oldest to newest.
+///
+/// Every fold trains only on rows before its test rows. `gap` rows are left
+/// out in between, and `max_train_size` keeps only the most recent training
+/// rows. By default the test size is the row count divided by `n_splits + 1`.
+#[pyclass(name = "TimeSeriesSplit")]
+pub struct PyTimeSeriesSplit {
+    pub(crate) config: machlearn::TimeSeriesSplit,
+}
+
+#[pymethods]
+impl PyTimeSeriesSplit {
+    #[new]
+    #[pyo3(signature = (n_splits, *, max_train_size=None, test_size=None, gap=0))]
+    fn new(
+        n_splits: usize,
+        max_train_size: Option<usize>,
+        test_size: Option<usize>,
+        gap: usize,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            config: machlearn::TimeSeriesSplit::new(n_splits)
+                .map_err(to_py_err)?
+                .with_max_train_size(max_train_size)
+                .map_err(to_py_err)?
+                .with_test_size(test_size)
+                .map_err(to_py_err)?
+                .with_gap(gap),
+        })
+    }
+
+    /// Returns `[(train_indices, test_indices), ...]`, earliest fold first,
+    /// for a dataset with `n_samples` rows.
+    fn split<'py>(&self, py: Python<'py>, n_samples: usize) -> PyResult<Vec<FoldIndices<'py>>> {
+        let folds = self.config.split(n_samples).map_err(to_py_err)?;
         Ok(folds_to_py(py, folds))
     }
 }

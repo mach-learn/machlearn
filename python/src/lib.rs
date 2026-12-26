@@ -56,6 +56,8 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<naive_bayes::PyBernoulliNaiveBayes>()?;
     m.add_class::<model_selection::PyKFold>()?;
     m.add_class::<model_selection::PyStratifiedKFold>()?;
+    m.add_class::<model_selection::PyGroupKFold>()?;
+    m.add_class::<model_selection::PyTimeSeriesSplit>()?;
     m.add_function(wrap_pyfunction!(model_selection::train_test_split, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::accuracy_score, m)?)?;
     m.add_function(wrap_pyfunction!(metrics::mean_squared_error, m)?)?;

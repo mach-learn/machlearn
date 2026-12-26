@@ -556,3 +556,96 @@ def test_probabilities_reject_unsuitable_arguments():
             ml.roc_auc_score_ovr,
             probabilities=True,
         )
+
+
+GROUPS = RNG.integers(0, 9, size=60)
+
+
+def test_group_k_fold_keeps_groups_together():
+    folds = ml.GroupKFold(3).split(GROUPS)
+    for train, test in folds:
+        assert not set(GROUPS[train]) & set(GROUPS[test])
+        assert len(train) + len(test) == 60
+    tested = np.concatenate([test for _, test in folds])
+    assert sorted(tested) == list(range(60))
+
+    # Names, lists, and arrays all give the same folds.
+    names = np.array([f"g{group}" for group in GROUPS])
+    for groups in (GROUPS.tolist(), GROUPS.astype(np.int32), names, names.tolist()):
+        for (train, test), (other_train, other_test) in zip(
+            folds, ml.GroupKFold(3).split(groups)
+        ):
+            np.testing.assert_array_equal(train, other_train)
+            np.testing.assert_array_equal(test, other_test)
+
+
+def test_time_series_split_trains_on_the_past():
+    folds = ml.TimeSeriesSplit(3).split(9)
+    assert [(train.tolist(), test.tolist()) for train, test in folds] == [
+        ([0, 1, 2], [3, 4]),
+        ([0, 1, 2, 3, 4], [5, 6]),
+        ([0, 1, 2, 3, 4, 5, 6], [7, 8]),
+    ]
+    folds = ml.TimeSeriesSplit(2, max_train_size=3, test_size=1, gap=2).split(8)
+    assert [(train.tolist(), test.tolist()) for train, test in folds] == [
+        ([1, 2, 3], [6]),
+        ([2, 3, 4], [7]),
+    ]
+
+
+@pytest.mark.parametrize("weights", [None, WEIGHTS])
+@pytest.mark.parametrize(
+    ("cv", "options", "folds"),
+    [
+        (ml.GroupKFold(3), {"groups": GROUPS}, ml.GroupKFold(3).split(GROUPS)),
+        (ml.TimeSeriesSplit(4, gap=1), {}, ml.TimeSeriesSplit(4, gap=1).split(60)),
+    ],
+)
+def test_model_selection_uses_group_and_time_folds(cv, options, folds, weights):
+    arguments = (RECORDS, VALUES, cv, ml.r2_score)
+    expected = manual_scores(
+        lambda: ml.RidgeRegression(1.0), RECORDS, VALUES, folds, ml.r2_score, weights
+    )
+    scores = ml.cross_validate(
+        lambda: ml.RidgeRegression(1.0), *arguments, sample_weight=weights, **options
+    )
+    np.testing.assert_allclose(scores, expected)
+    for search, extra in [(ml.grid_search, {}), (ml.randomized_search, {"n_iter": 1})]:
+        result = search(
+            ml.RidgeRegression,
+            {"alpha": [1.0]},
+            *arguments,
+            maximize=True,
+            sample_weight=weights,
+            **extra,
+            **options,
+        )
+        np.testing.assert_allclose(result.best.scores, expected)
+    if weights is None:
+        _, test = ml.validation_curve(
+            ml.RidgeRegression, "alpha", [1.0], *arguments, **options
+        )
+        np.testing.assert_allclose(test[0], expected)
+        train, _ = ml.learning_curve(ml.LinearRegression, [5, 10], *arguments, **options)
+        assert train.shape == (2, len(folds))
+
+
+def test_group_and_time_splits_reject_unsuitable_arguments():
+    arguments = (ml.LinearRegression, RECORDS, VALUES)
+    with pytest.raises(ValueError, match="needs the groups"):
+        ml.cross_validate(*arguments, ml.GroupKFold(3), ml.r2_score)
+    with pytest.raises(ValueError, match="only be used with GroupKFold"):
+        ml.cross_validate(*arguments, CV, ml.r2_score, groups=GROUPS)
+    with pytest.raises(ValueError, match="60 rows but 59 groups"):
+        ml.cross_validate(*arguments, ml.GroupKFold(3), ml.r2_score, groups=GROUPS[1:])
+    with pytest.raises(ValueError, match="distinct groups"):
+        ml.GroupKFold(3).split([1, 1, 2])
+    for groups in ([0.5, 1.5], "abc", GROUPS.reshape(30, 2)):
+        with pytest.raises(TypeError, match="integers or strings"):
+            ml.GroupKFold(2).split(groups)
+    with pytest.raises(ValueError):
+        ml.GroupKFold(1)
+    with pytest.raises(ValueError):
+        ml.TimeSeriesSplit(3, test_size=0)
+    with pytest.raises(ValueError, match="samples are required"):
+        ml.TimeSeriesSplit(3, gap=5).split(6)

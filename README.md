@@ -25,6 +25,7 @@ The current foundation provides:
 - binary probability metrics with strict probability validation;
 - deterministic balanced K-fold partitioning;
 - deterministic stratified K-fold partitioning;
+- group K-fold and time-series partitioning;
 - independent per-fold cross-validation scoring;
 - deterministic hyperparameter-grid expansion;
 - deterministic cross-validated grid search and ranking;

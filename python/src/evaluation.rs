@@ -9,17 +9,28 @@ use pyo3::types::{PyDict, PyString};
 
 use crate::callback::{Estimator, Exceptions, Model, Response, Scorer, Target, Targets};
 use crate::error::to_py_err;
-use crate::model_selection::{PyKFold, PyStratifiedKFold};
+use crate::model_selection::{Groups, PyGroupKFold, PyKFold, PyStratifiedKFold, PyTimeSeriesSplit};
 
 /// The fold splitters accepted as a `cv` argument.
 #[derive(FromPyObject)]
 pub enum Splitter<'py> {
     KFold(PyRef<'py, PyKFold>),
     StratifiedKFold(PyRef<'py, PyStratifiedKFold>),
+    GroupKFold(PyRef<'py, PyGroupKFold>),
+    TimeSeriesSplit(PyRef<'py, PyTimeSeriesSplit>),
 }
 
 impl Splitter<'_> {
-    fn split<T: Target>(&self, dataset: &Dataset<T>) -> PyResult<Vec<machlearn::Fold>> {
+    fn split<T: Target>(
+        &self,
+        dataset: &Dataset<T>,
+        groups: Option<&Groups>,
+    ) -> PyResult<Vec<machlearn::Fold>> {
+        if groups.is_some() && !matches!(self, Self::GroupKFold(_)) {
+            return Err(PyValueError::new_err(
+                "groups can only be used with GroupKFold; other splitters would ignore them",
+            ));
+        }
         match self {
             Self::KFold(splitter) => splitter
                 .config
@@ -28,6 +39,22 @@ impl Splitter<'_> {
             Self::StratifiedKFold(splitter) => {
                 T::stratify(splitter.config, &dataset.targets().to_vec())
             }
+            Self::GroupKFold(splitter) => {
+                let groups = groups
+                    .ok_or_else(|| PyValueError::new_err("GroupKFold needs the groups argument"))?;
+                if groups.len() != dataset.n_samples() {
+                    return Err(PyValueError::new_err(format!(
+                        "received {} rows but {} groups",
+                        dataset.n_samples(),
+                        groups.len()
+                    )));
+                }
+                splitter.folds(groups)
+            }
+            Self::TimeSeriesSplit(splitter) => splitter
+                .config
+                .split(dataset.n_samples())
+                .map_err(to_py_err),
         }
     }
 }
@@ -85,10 +112,14 @@ const fn direction(maximize: bool) -> ScoreDirection {
 /// it is called with `(actual, probabilities, classes)` instead, using the
 /// estimator's `predict_proba` and `classes`. `multiclass_log_loss` and
 /// `roc_auc_score_ovr` take those arguments, for two or more classes.
+///
+/// `groups` holds the group of every row, and is needed by `GroupKFold` only.
 #[pyfunction]
 #[pyo3(signature = (
-    estimator_factory, records, targets, cv, scorer, sample_weight=None, *, probabilities=false
+    estimator_factory, records, targets, cv, scorer, sample_weight=None, *,
+    probabilities=false, groups=None
 ))]
+#[allow(clippy::too_many_arguments)]
 pub fn cross_validate<'py>(
     estimator_factory: &Bound<'py, PyAny>,
     records: PyReadonlyArray2<'py, f64>,
@@ -97,6 +128,7 @@ pub fn cross_validate<'py>(
     scorer: &Bound<'py, PyAny>,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
     probabilities: bool,
+    groups: Option<Groups>,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let response = response(probabilities);
     let exceptions = Exceptions::default();
@@ -111,7 +143,7 @@ pub fn cross_validate<'py>(
         exceptions: &exceptions,
     };
     let result = with_dataset!(records, targets, response, |dataset| {
-        let folds = cv.split(&dataset)?;
+        let folds = cv.split(&dataset, groups.as_ref())?;
         match &sample_weight {
             Some(weights) => machlearn::cross_validate_with_weights(
                 &estimator,
@@ -231,6 +263,7 @@ struct SearchArguments<'a, 'py> {
     maximize: bool,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
     probabilities: bool,
+    groups: Option<Groups>,
 }
 
 fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSearchResult> {
@@ -254,7 +287,7 @@ fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSe
     };
 
     let result = with_dataset!(arguments.records, arguments.targets, response, |dataset| {
-        let folds = arguments.cv.split(&dataset)?;
+        let folds = arguments.cv.split(&dataset, arguments.groups.as_ref())?;
         if let Some(weights) = &arguments.sample_weight {
             let weights = weights.as_array();
             let score = |actual: ndarray::ArrayView1<'_, _>,
@@ -314,7 +347,7 @@ fn search(kind: Search, arguments: SearchArguments<'_, '_>) -> PyResult<PyGridSe
 #[pyfunction]
 #[pyo3(signature = (
     estimator_factory, param_grid, records, targets, cv, scorer, *, maximize, sample_weight=None,
-    probabilities=false
+    probabilities=false, groups=None
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn grid_search<'py>(
@@ -327,6 +360,7 @@ pub fn grid_search<'py>(
     maximize: bool,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
     probabilities: bool,
+    groups: Option<Groups>,
 ) -> PyResult<PyGridSearchResult> {
     search(
         Search::All,
@@ -340,6 +374,7 @@ pub fn grid_search<'py>(
             maximize,
             sample_weight,
             probabilities,
+            groups,
         },
     )
 }
@@ -349,7 +384,7 @@ pub fn grid_search<'py>(
 #[pyfunction]
 #[pyo3(signature = (
     estimator_factory, param_grid, records, targets, cv, scorer, *, n_iter, maximize, seed=42,
-    sample_weight=None, probabilities=false
+    sample_weight=None, probabilities=false, groups=None
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn randomized_search<'py>(
@@ -364,6 +399,7 @@ pub fn randomized_search<'py>(
     seed: u64,
     sample_weight: Option<PyReadonlyArray1<'py, f64>>,
     probabilities: bool,
+    groups: Option<Groups>,
 ) -> PyResult<PyGridSearchResult> {
     search(
         Search::Sampled { n_iter, seed },
@@ -377,6 +413,7 @@ pub fn randomized_search<'py>(
             maximize,
             sample_weight,
             probabilities,
+            groups,
         },
     )
 }
@@ -398,7 +435,8 @@ fn curve_to_py<'py>(py: Python<'py>, curve: &machlearn::CurveScores) -> Curve<'p
 /// `cross_validate`.
 #[pyfunction]
 #[pyo3(signature = (
-    estimator_factory, train_sizes, records, targets, cv, scorer, *, probabilities=false
+    estimator_factory, train_sizes, records, targets, cv, scorer, *,
+    probabilities=false, groups=None
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn learning_curve<'py>(
@@ -409,6 +447,7 @@ pub fn learning_curve<'py>(
     cv: Splitter<'py>,
     scorer: &Bound<'py, PyAny>,
     probabilities: bool,
+    groups: Option<Groups>,
 ) -> PyResult<Curve<'py>> {
     let response = response(probabilities);
     let exceptions = Exceptions::default();
@@ -423,7 +462,7 @@ pub fn learning_curve<'py>(
         exceptions: &exceptions,
     };
     let result = with_dataset!(records, targets, response, |dataset| {
-        let folds = cv.split(&dataset)?;
+        let folds = cv.split(&dataset, groups.as_ref())?;
         machlearn::learning_curve(
             &estimator,
             &train_sizes,
@@ -447,7 +486,7 @@ pub fn learning_curve<'py>(
 #[pyfunction]
 #[pyo3(signature = (
     estimator_factory, param_name, param_range, records, targets, cv, scorer, *,
-    probabilities=false
+    probabilities=false, groups=None
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn validation_curve<'py>(
@@ -459,6 +498,7 @@ pub fn validation_curve<'py>(
     cv: Splitter<'py>,
     scorer: &Bound<'py, PyAny>,
     probabilities: bool,
+    groups: Option<Groups>,
 ) -> PyResult<Curve<'py>> {
     let py = estimator_factory.py();
     let values = param_range.try_iter()?.collect::<PyResult<Vec<_>>>()?;
@@ -479,7 +519,7 @@ pub fn validation_curve<'py>(
         exceptions: &exceptions,
     };
     let result = with_dataset!(records, targets, response, |dataset| {
-        let folds = cv.split(&dataset)?;
+        let folds = cv.split(&dataset, groups.as_ref())?;
         machlearn::validation_curve(&values, factory, &dataset, &folds, |actual, predicted| {
             scorer.score(actual, predicted, None)
         })

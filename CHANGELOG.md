@@ -14,6 +14,9 @@ Changes to the Rust crates. The Python package, `machlearn-rs`, has
   curves, and permutation importance.
 - The `PredictProbabilities` trait, implemented by every classifier that
   predicts probabilities and by pipelines that end in one.
+- `GroupKFold`, which keeps the rows of each group together, and
+  `TimeSeriesSplit`, which only trains on rows before the test rows.
+- `Fold::unused_indices`, for rows that a fold neither trains nor tests on.
 
 ## 0.2.0 (2026-12-26)
 

@@ -69,11 +69,11 @@ pub use crate::metrics::{
 };
 pub use crate::model_selection::{
     ClassProbabilities, CrossValidationScores, CurveScores, FittedProbabilityEstimator, Fold,
-    GridSearchEntry, GridSearchResult, KFold, ParameterGrid, ParameterSet, ParameterValue,
-    ProbabilityEstimator, ScoreDirection, SplitOptions, StratifiedKFold, cross_validate,
-    cross_validate_with_weights, grid_search, grid_search_with_weights, learning_curve,
-    probability_scorer, probability_scorer_with_weights, randomized_search,
-    randomized_search_with_weights, train_test_split, validation_curve,
+    GridSearchEntry, GridSearchResult, GroupKFold, KFold, ParameterGrid, ParameterSet,
+    ParameterValue, ProbabilityEstimator, ScoreDirection, SplitOptions, StratifiedKFold,
+    TimeSeriesSplit, cross_validate, cross_validate_with_weights, grid_search,
+    grid_search_with_weights, learning_curve, probability_scorer, probability_scorer_with_weights,
+    randomized_search, randomized_search_with_weights, train_test_split, validation_curve,
 };
 #[cfg(feature = "parallel")]
 pub use crate::model_selection::{
