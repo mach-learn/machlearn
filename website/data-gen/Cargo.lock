@@ -390,7 +390,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "machlearn"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "machlearn-linear",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "faer",
  "ndarray",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-linear"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-metrics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-model-selection"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -439,7 +439,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-preprocessing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "csv",
  "machlearn-core",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-trees"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -458,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-unsupervised"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "faer",
  "machlearn-core",

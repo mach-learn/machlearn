@@ -945,7 +945,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "approx",
  "arrow-array",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "approx",
  "bincode",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-linear"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "approx",
  "machlearn-core",
@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-metrics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-model-selection"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-preprocessing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1021,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-trees"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "machlearn-core",
  "ndarray",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "machlearn-unsupervised"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "faer",
  "machlearn-core",
