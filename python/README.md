@@ -71,9 +71,12 @@ implement (`NaN` breaks a total order). Integer labels sidestep that
 without introducing a second public `Dataset` type in this phase.
 
 Every estimator, transformer, metric, and model-selection function in the Rust
-crate is bound, with all of its options. Some fitted results are not, such as
-class probabilities from single trees and forests, and k-means centroids. Model
-saving and CSV and Arrow loading are not available from Python either.
+crate is bound, with all of its options and most of its
+[fitted results](#fitted-results). Not available from Python are
+`decision_function`, `GaussianMixture`'s per-row log-likelihoods,
+`StandardScaler`'s inverse transform, the coefficients of
+`LinearDiscriminantAnalysis`, the convergence reports of the linear models,
+model saving, and CSV and Arrow loading.
 
 ## Estimator options
 
@@ -100,6 +103,25 @@ positive class.
 Fitted decision trees and random forests have a `feature_importances` array
 that sums to one. Boosting models don't; use `permutation_importance`, which
 works with any model.
+
+## Fitted results
+
+After `fit`, these are available as attributes. Reading one earlier raises
+`RuntimeError`.
+
+| Estimators | Attributes |
+| --- | --- |
+| `DecisionTreeClassifier`, `RandomForestClassifier` | `classes` |
+| `KMeans` | `centroids`, `inertia`, `n_iterations`, `converged` |
+| `GaussianMixture` | `weights`, `means`, `covariances`, `log_likelihood` (average per row), `n_iterations`, `converged` |
+| `PCA` | `components`, `mean`, `explained_variance`, `explained_variance_ratio` |
+| `StandardScaler` | `mean`, `scale` |
+| `GaussianNaiveBayes` | `classes`, `class_priors`, `means`, `variances` |
+| `MultinomialNaiveBayes`, `BernoulliNaiveBayes` | `classes`, `class_priors`, `feature_log_prob` |
+
+Arrays with one entry per class follow the order of `classes`, as do the
+columns of `predict_proba`. Every classifier except `KNeighborsClassifier` has
+`predict_proba`. `PCA` also has `inverse_transform`.
 
 ## Model selection
 

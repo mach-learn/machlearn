@@ -3,7 +3,7 @@
 Changes to the Python package, `machlearn-rs`. The Rust crates have
 [their own changelog](../CHANGELOG.md) and version number.
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 ### Added
 
@@ -20,6 +20,17 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
   - `weights` for the nearest-neighbor models
   - `var_smoothing` for `GaussianNaiveBayes`
 - `feature_importances` on fitted decision trees and random forests.
+- `predict_proba` and `classes` for `DecisionTreeClassifier` and
+  `RandomForestClassifier`.
+- Fitted results as attributes:
+  - `centroids`, `inertia`, `n_iterations`, and `converged` for `KMeans`
+  - `weights`, `means`, `covariances`, `log_likelihood`, `n_iterations`, and
+    `converged` for `GaussianMixture`
+  - `components`, `mean`, and `explained_variance` for `PCA`
+  - `mean` and `scale` for `StandardScaler`
+  - `class_priors` for the naive Bayes models, with `means` and `variances` for
+    `GaussianNaiveBayes` and `feature_log_prob` for the other two
+- `inverse_transform` for `PCA`.
 - `average` and `zero_division` for `precision_score`, `recall_score`, and
   `f1_score`, and `zero_division` for `classification_report`.
 

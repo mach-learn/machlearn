@@ -1,8 +1,8 @@
-use numpy::{IntoPyArray, PyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, PyReadonlyArray2};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
-use crate::error::to_py_err;
+use crate::error::{require_fitted, to_py_err};
 use crate::options::parse_kmeans_init;
 
 /// K-means clustering.
@@ -55,6 +55,33 @@ impl PyKMeans {
         let labels = fitted.predict(records.as_array()).map_err(to_py_err)?;
         let labels: ndarray::Array1<i64> = labels.mapv(|value| value as i64);
         Ok(labels.into_pyarray(py))
+    }
+
+    /// Returns one centroid row per cluster.
+    #[getter]
+    fn centroids<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading centroids")?;
+        Ok(fitted.centroids().clone().into_pyarray(py))
+    }
+
+    /// Returns the sum of squared distances from every training row to its
+    /// assigned centroid.
+    #[getter]
+    fn inertia(&self) -> PyResult<f64> {
+        Ok(require_fitted(&self.fitted, "reading inertia")?.inertia())
+    }
+
+    /// Returns the number of iterations completed.
+    #[getter]
+    fn n_iterations(&self) -> PyResult<usize> {
+        Ok(require_fitted(&self.fitted, "reading n_iterations")?.iterations())
+    }
+
+    /// Returns whether the centroids settled within `tolerance` before
+    /// `max_iterations` ran out.
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        Ok(require_fitted(&self.fitted, "reading converged")?.converged())
     }
 }
 
@@ -166,7 +193,7 @@ impl PyGaussianMixture {
         &self,
         py: Python<'py>,
         records: PyReadonlyArray2<'_, f64>,
-    ) -> PyResult<Bound<'py, numpy::PyArray2<f64>>> {
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
         let fitted = self
             .fitted
             .as_ref()
@@ -175,5 +202,53 @@ impl PyGaussianMixture {
             .predict_probabilities(records.as_array())
             .map_err(to_py_err)?;
         Ok(probabilities.into_pyarray(py))
+    }
+
+    /// Returns the mixing weight of each component.
+    #[getter]
+    fn weights<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading weights")?;
+        Ok(fitted.weights().clone().into_pyarray(py))
+    }
+
+    /// Returns one mean row per component.
+    #[getter]
+    fn means<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading means")?;
+        Ok(fitted.means().clone().into_pyarray(py))
+    }
+
+    /// Returns the full covariance matrix of each component, with shape
+    /// `(n_components, n_features, n_features)`.
+    #[getter]
+    fn covariances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray3<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading covariances")?;
+        let matrices: Vec<_> = fitted
+            .covariances()
+            .iter()
+            .map(|matrix| matrix.view())
+            .collect();
+        let covariances = ndarray::stack(ndarray::Axis(0), &matrices)
+            .expect("a fitted mixture has equally sized covariance matrices");
+        Ok(covariances.into_pyarray(py))
+    }
+
+    /// Returns the average log-likelihood of a training row.
+    #[getter]
+    fn log_likelihood(&self) -> PyResult<f64> {
+        Ok(require_fitted(&self.fitted, "reading log_likelihood")?.log_likelihood())
+    }
+
+    /// Returns the number of iterations completed.
+    #[getter]
+    fn n_iterations(&self) -> PyResult<usize> {
+        Ok(require_fitted(&self.fitted, "reading n_iterations")?.n_iterations())
+    }
+
+    /// Returns whether the log-likelihood settled within `tolerance` before
+    /// `max_iterations` ran out.
+    #[getter]
+    fn converged(&self) -> PyResult<bool> {
+        Ok(require_fitted(&self.fitted, "reading converged")?.converged())
     }
 }

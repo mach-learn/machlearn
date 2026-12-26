@@ -2,7 +2,7 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
-use crate::error::to_py_err;
+use crate::error::{require_fitted, to_py_err};
 
 /// Principal component analysis.
 #[pyclass(name = "PCA")]
@@ -67,5 +67,41 @@ impl PyPca {
             PyRuntimeError::new_err("call fit() before reading explained_variance_ratio")
         })?;
         Ok(fitted.explained_variance_ratio().clone().into_pyarray(py))
+    }
+
+    /// Returns one unit-length principal axis per row, in decreasing order of
+    /// explained variance.
+    #[getter]
+    fn components<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading components")?;
+        Ok(fitted.components().clone().into_pyarray(py))
+    }
+
+    /// Returns the per-feature mean subtracted before projecting.
+    #[getter]
+    fn mean<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading mean")?;
+        Ok(fitted.mean().clone().into_pyarray(py))
+    }
+
+    /// Returns the training-data variance captured by each component.
+    #[getter]
+    fn explained_variance<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading explained_variance")?;
+        Ok(fitted.explained_variance().clone().into_pyarray(py))
+    }
+
+    /// Maps projected rows back to the original features. The result is exact
+    /// only when every component was kept.
+    fn inverse_transform<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "inverse_transform()")?;
+        let restored = fitted
+            .inverse_transform(records.as_array())
+            .map_err(to_py_err)?;
+        Ok(restored.into_pyarray(py))
     }
 }

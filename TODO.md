@@ -211,7 +211,7 @@ Status markers:
       `max_features`, solver iterations and tolerances, and others), metric
       averaging and zero-division behavior, and tree and forest feature
       importances.
-- [ ] Bind the remaining fitted results: tree and forest class probabilities,
+- [x] Bind the remaining fitted results: tree and forest class probabilities,
       k-means centroids and inertia, mixture parameters, PCA components,
       scaler statistics, and naive Bayes parameters.
 - [x] Add a dedicated Python + maturin CI job: `.github/workflows/python.yml`

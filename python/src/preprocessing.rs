@@ -2,7 +2,7 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
-use crate::error::to_py_err;
+use crate::error::{require_fitted, to_py_err};
 
 /// Feature-wise standardization (zero mean, unit variance).
 #[pyclass(name = "StandardScaler")]
@@ -54,6 +54,20 @@ impl PyStandardScaler {
         let transformed = fitted.transform(records.as_array()).map_err(to_py_err)?;
         self.fitted = Some(fitted);
         Ok(transformed.into_pyarray(py))
+    }
+
+    /// Returns the offset subtracted from each feature.
+    #[getter]
+    fn mean<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading mean")?;
+        Ok(fitted.mean().clone().into_pyarray(py))
+    }
+
+    /// Returns the divisor applied to each feature.
+    #[getter]
+    fn scale<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let fitted = require_fitted(&self.fitted, "reading scale")?;
+        Ok(fitted.scale().clone().into_pyarray(py))
     }
 }
 

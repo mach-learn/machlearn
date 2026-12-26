@@ -1,5 +1,5 @@
-use pyo3::PyErr;
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::{PyErr, PyResult};
 
 /// Converts a `machlearn` error into a Python exception.
 ///
@@ -9,4 +9,12 @@ use pyo3::exceptions::PyValueError;
 /// call site instead does `.map_err(to_py_err)?`.
 pub fn to_py_err(err: machlearn::MlError) -> PyErr {
     PyValueError::new_err(err.to_string())
+}
+
+/// Returns the fitted model, or an error saying that `fit()` must come before
+/// `action`.
+pub fn require_fitted<'a, T>(fitted: &'a Option<T>, action: &str) -> PyResult<&'a T> {
+    fitted
+        .as_ref()
+        .ok_or_else(|| PyRuntimeError::new_err(format!("call fit() before {action}")))
 }
