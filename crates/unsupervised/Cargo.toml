@@ -25,5 +25,5 @@ faer.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 serde = { workspace = true, optional = true }
-machlearn-core = { path = "../core", version = "0.2.0" }
-machlearn-preprocessing = { path = "../preprocessing", version = "0.2.0" }
+machlearn-core = { path = "../core", version = "0.3.0" }
+machlearn-preprocessing = { path = "../preprocessing", version = "0.3.0" }

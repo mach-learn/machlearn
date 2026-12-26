@@ -93,10 +93,6 @@
 				loss, <a href={resolve('/examples/[name]', { name: 'probability_scoring' })}>score their
 				probabilities</a>.
 			</p>
-			<p class="muted">
-				<code>GroupKFold</code>, <code>TimeSeriesSplit</code> and probability scoring were added after
-				Rust 0.2.0 and Python 0.3.0. Until the next releases, use them from the repository.
-			</p>
 		</section>
 
 		<section id="missing-values">

@@ -3,7 +3,7 @@
 Changes to the Rust crates. The Python package, `machlearn-rs`, has
 [its own changelog](python/CHANGELOG.md) and version number.
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 ### Added
 
@@ -17,6 +17,11 @@ Changes to the Rust crates. The Python package, `machlearn-rs`, has
 - `GroupKFold`, which keeps the rows of each group together, and
   `TimeSeriesSplit`, which only trains on rows before the test rows.
 - `Fold::unused_indices`, for rows that a fold neither trains nor tests on.
+
+### Upgrading saved folds
+
+- A `Fold` saved as JSON by 0.2.0 still loads. One saved with `bincode` does
+  not: create the folds again with 0.3.0.
 
 ## 0.2.0 (2026-12-26)
 

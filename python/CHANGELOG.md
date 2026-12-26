@@ -3,7 +3,7 @@
 Changes to the Python package, `machlearn-rs`. The Rust crates have
 [their own changelog](../CHANGELOG.md) and version number.
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 ### Added
 
@@ -15,11 +15,6 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
 - `GroupKFold`, which keeps related rows together, with a `groups` argument for
   the cross-validation, search, and curve functions.
 - `TimeSeriesSplit`, which only trains on rows before the test rows.
-
-## 0.3.0 (2026-12-26)
-
-### Added
-
 - Every estimator option in the Rust crates, as keyword-only arguments:
   - `min_samples_split` and `min_samples_leaf` for decision trees, random
     forests, and boosting
