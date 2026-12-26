@@ -473,6 +473,22 @@ pub enum MlError {
     /// Sample weights sum to zero or overflow.
     #[error("sample weights must have a positive, finite sum; received {0}")]
     InvalidTotalSampleWeight(f64),
+
+    /// A histogram bin limit is outside what one byte can index.
+    #[error("max_bins must be between 2 and 255; received {0}")]
+    InvalidMaxBins(usize),
+
+    /// A tree leaf limit is too small to allow a split.
+    #[error("maximum leaf nodes must be at least two; received {0}")]
+    InvalidMaxLeafNodes(usize),
+
+    /// An early-stopping validation fraction lies outside its interval.
+    #[error("validation fraction must be finite and strictly between 0 and 1; received {0}")]
+    InvalidValidationFraction(f64),
+
+    /// An early-stopping patience is zero.
+    #[error("the number of iterations without change must be at least one; received {0}")]
+    InvalidPatience(usize),
 }
 
 /// Result type returned by `MachLearn` operations.

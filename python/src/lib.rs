@@ -6,6 +6,7 @@ mod decomposition;
 mod error;
 mod evaluation;
 mod feature_selection;
+mod hist_boosting;
 mod linear;
 mod metrics;
 mod model_selection;
@@ -48,6 +49,8 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<boosting::PyGradientBoostingRegressor>()?;
     m.add_class::<boosting::PyGradientBoostingClassifier>()?;
     m.add_class::<boosting::PyMulticlassGradientBoostingClassifier>()?;
+    m.add_class::<hist_boosting::PyHistGradientBoostingRegressor>()?;
+    m.add_class::<hist_boosting::PyHistGradientBoostingClassifier>()?;
     m.add_class::<boosting::PyAdaBoostClassifier>()?;
     m.add_class::<neighbors::PyKNeighborsRegressor>()?;
     m.add_class::<neighbors::PyKNeighborsClassifier>()?;

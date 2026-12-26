@@ -3,6 +3,19 @@
 Changes to the Rust crates. The Python package, `machlearn-rs`, has
 [its own changelog](python/CHANGELOG.md) and version number.
 
+## Unreleased
+
+### Added
+
+- `HistGradientBoostingRegressor` and `HistGradientBoostingClassifier`, which
+  bin each feature once and grow trees leaf by leaf. They are much faster than
+  the other boosting estimators on large data, learn from missing values through
+  `fit_with_missing`, and can stop early on held-out rows. The classifier
+  handles two or more classes. With the `parallel` feature, large fits use
+  several threads.
+- `MlError` variants for their options: `InvalidMaxBins`,
+  `InvalidMaxLeafNodes`, `InvalidValidationFraction`, and `InvalidPatience`.
+
 ## 0.3.0 (2026-12-26)
 
 ### Added

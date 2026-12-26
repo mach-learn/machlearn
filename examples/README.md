@@ -49,6 +49,8 @@ root.
 | `decision_tree_regressor`        | Variance-minimizing splits, depth-limited predictions, and feature importances                               | `cargo run --example decision_tree_regressor`                        |
 | `random_forest_classifier`       | Bootstrap-aggregated trees, averaged leaf probabilities, and feature importances                             | `cargo run --example random_forest_classifier`                       |
 | `random_forest_regressor`        | Bootstrap-aggregated trees, averaged predictions, and feature importances                                    | `cargo run --example random_forest_regressor`                        |
+| `hist_gradient_boosting_regressor` | Binned, leaf-wise boosting with missing values and early stopping                                           | `cargo run --example hist_gradient_boosting_regressor`               |
+| `hist_gradient_boosting_classifier` | Binned, leaf-wise boosting of three classes with missing values                                            | `cargo run --example hist_gradient_boosting_classifier`              |
 | `gradient_boosting_regressor`    | Sequential residual-fitting trees minimizing squared error                                                   | `cargo run --example gradient_boosting_regressor`                    |
 | `gradient_boosting_classifier`   | Sequential residual-fitting trees minimizing log loss                                                        | `cargo run --example gradient_boosting_classifier`                   |
 | `multiclass_gradient_boosting_classifier` | One tree per class and round minimizing multiclass log loss                                                  | `cargo run --example multiclass_gradient_boosting_classifier`        |

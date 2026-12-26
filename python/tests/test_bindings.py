@@ -544,3 +544,57 @@ def test_stubs_cover_every_public_name():
         and not node.name.startswith("_")
     }
     assert names == set(mach_learn.__all__)
+
+
+def _missing_value_data():
+    records = np.array([[1.0], [2.0], [3.0], [8.0], [9.0], [10.0], [np.nan], [np.nan]])
+    values = np.array([1.0, 1.0, 1.0, 9.0, 9.0, 9.0, 5.0, 5.0])
+    return records, values
+
+
+def test_hist_gradient_boosting_regressor_learns_from_missing_values():
+    records, targets = _missing_value_data()
+    model = mach_learn.HistGradientBoostingRegressor(min_samples_leaf=1)
+    with pytest.raises(RuntimeError):
+        model.predict(records)
+
+    model.fit(records, targets)
+
+    np.testing.assert_allclose(model.predict(records), targets, atol=1e-3)
+    assert model.n_iterations == 100
+    assert len(model.training_losses) == 101
+    assert len(model.validation_losses) == 0
+    with pytest.raises(TypeError):
+        model.fit(records)
+
+
+def test_hist_gradient_boosting_classifier_and_early_stopping():
+    records, values = _missing_value_data()
+    targets = values.astype(np.int64)
+    model = mach_learn.HistGradientBoostingClassifier(min_samples_leaf=1)
+    model.fit(records, targets)
+
+    np.testing.assert_array_equal(model.classes, [1, 5, 9])
+    np.testing.assert_array_equal(model.predict(records), targets)
+    np.testing.assert_allclose(model.predict_proba(records).sum(axis=1), 1.0)
+
+    records = np.arange(200, dtype=np.float64).reshape(-1, 1)
+    stopped = mach_learn.HistGradientBoostingClassifier(
+        max_iterations=500, early_stopping=True, patience=3
+    )
+    stopped.fit(records, (records[:, 0] > 99).astype(np.int64))
+    assert stopped.n_iterations < 500
+    assert len(stopped.validation_losses) == stopped.n_iterations + 1
+
+
+def test_hist_gradient_boosting_works_with_cross_validation():
+    records = np.arange(60, dtype=np.float64).reshape(-1, 1)
+    targets = records[:, 0] * 2.0
+    scores = mach_learn.cross_validate(
+        lambda: mach_learn.HistGradientBoostingRegressor(min_samples_leaf=2),
+        records,
+        targets,
+        mach_learn.KFold(3),
+        mach_learn.r2_score,
+    )
+    assert len(scores) == 3

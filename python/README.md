@@ -27,6 +27,11 @@ library. It exposes:
   and `AdaBoostClassifier` (raw-array-based, binary, like
   `LogisticRegression`), and `MulticlassGradientBoostingClassifier` (three or
   more classes, with a numpy `.classes` array like `GaussianNaiveBayes`)
+- `HistGradientBoostingRegressor` and `HistGradientBoostingClassifier` (two or
+  more classes). Both accept `NaN` as a missing value. The regressor's `fit`
+  takes a `Dataset`, or `records` and `targets` when values are missing, since a
+  `Dataset` cannot hold `NaN`. Cross-validation and the searches build a
+  `Dataset`, so they need records without missing values
 - `MulticlassLogisticRegression` (one-vs-rest, three or more classes, with one
   row of `.coefficients` and one of `.intercepts` per class)
 - `DBSCAN` (no `predict` for new points — only `.labels()` for the fitted
@@ -86,6 +91,7 @@ These options are keyword-only, and their defaults are the Rust ones:
 | Estimators | Options |
 | --- | --- |
 | Decision trees, random forests, boosting | `min_samples_split`, `min_samples_leaf` |
+| Histogram boosting | `max_depth`, `min_samples_leaf`, `l2_regularization`, `max_bins`, `early_stopping`, `validation_fraction`, `patience`, `tolerance`, `seed` |
 | Random forests | `max_features` (`None` for all, `"sqrt"`, `"log2"`, or a count), `seed` |
 | `AdaBoostClassifier` | `max_depth` |
 | `LogisticRegression` | `alpha` (L2 penalty), `max_iterations`, `tolerance` |
@@ -113,6 +119,7 @@ After `fit`, these are available as attributes. Reading one earlier raises
 | Estimators | Attributes |
 | --- | --- |
 | `DecisionTreeClassifier`, `RandomForestClassifier` | `classes` |
+| `HistGradientBoostingRegressor`, `HistGradientBoostingClassifier` | `n_iterations`, `training_losses`, `validation_losses`, and the classifier's `classes` |
 | `KMeans` | `centroids`, `inertia`, `n_iterations`, `converged` |
 | `GaussianMixture` | `weights`, `means`, `covariances`, `log_likelihood` (average per row), `n_iterations`, `converged` |
 | `PCA` | `components`, `mean`, `explained_variance`, `explained_variance_ratio` |

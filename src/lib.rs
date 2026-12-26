@@ -33,11 +33,13 @@ pub use crate::discriminant_analysis::{
     FittedLinearDiscriminantAnalysis, LinearDiscriminantAnalysis,
 };
 pub use crate::ensemble::{
-    AdaBoostClassifier, FittedAdaBoostClassifier, FittedGradientBoostingClassifier,
-    FittedGradientBoostingRegressor, FittedMulticlassGradientBoostingClassifier,
+    AdaBoostClassifier, EarlyStopping, FittedAdaBoostClassifier, FittedGradientBoostingClassifier,
+    FittedGradientBoostingRegressor, FittedHistGradientBoostingClassifier,
+    FittedHistGradientBoostingRegressor, FittedMulticlassGradientBoostingClassifier,
     FittedRandomForestClassifier, FittedRandomForestRegressor, GradientBoostingClassifier,
-    GradientBoostingRegressor, MaxFeatures, MulticlassGradientBoostingClassifier,
-    RandomForestClassifier, RandomForestRegressor,
+    GradientBoostingRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor,
+    MaxFeatures, MulticlassGradientBoostingClassifier, RandomForestClassifier,
+    RandomForestRegressor,
 };
 pub use crate::feature_selection::{
     FittedSelectKBest, FittedVarianceThreshold, SelectKBest, VarianceThreshold, f_classif,

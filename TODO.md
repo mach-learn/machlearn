@@ -105,6 +105,11 @@ Status markers:
 - [x] Multiclass gradient boosting via softmax log loss
 - [x] AdaBoost classifier
 - [x] Model-agnostic permutation feature importance
+- [x] Histogram-based gradient boosting with early stopping and missing values
+      (`HistGradientBoostingRegressor`/`Classifier`, also bound in Python),
+      checked against scikit-learn
+- [ ] Missing values in cross-validation and searches, which take a `Dataset`
+      and so reject `NaN`
 
 ## 12. Naive Bayes variants and additional clustering
 
