@@ -76,13 +76,8 @@ impl PyLinearRegression {
 
 /// Binary logistic regression.
 ///
-/// Takes raw `records`/`targets` arrays rather than a `Dataset`, because
-/// `machlearn::LogisticRegression::fit` requires a label type implementing
-/// `Ord` (to determine a deterministic negative/positive class order),
-/// which `f64` (the label type `Dataset` is bound to in this crate) does
-/// not implement — `NaN` breaks a total order. Integer class labels (`0`/`1`,
-/// or any two distinct integers) sidestep that without introducing a second
-/// public `Dataset` type in this starter phase.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`. The
+/// targets can be any two distinct integers.
 #[pyclass(name = "LogisticRegression")]
 pub struct PyLogisticRegression {
     config: machlearn::LogisticRegression,
@@ -428,9 +423,7 @@ impl PyElasticNetRegression {
 
 /// Linear discriminant analysis (multi-class).
 ///
-/// Takes raw `records`/integer `targets` arrays rather than a `Dataset`,
-/// for the same reason as `LogisticRegression`: `fit` requires a label type
-/// implementing `Ord`, which `f64` does not.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "LinearDiscriminantAnalysis")]
 pub struct PyLinearDiscriminantAnalysis {
     fitted: Option<machlearn::FittedLinearDiscriminantAnalysis<i64>>,
@@ -505,8 +498,7 @@ impl PyLinearDiscriminantAnalysis {
 
 /// One-vs-rest logistic regression for three or more classes.
 ///
-/// Takes raw `records`/integer `targets` arrays rather than a `Dataset`,
-/// for the same reason as `LogisticRegression`.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "MulticlassLogisticRegression")]
 pub struct PyMulticlassLogisticRegression {
     config: machlearn::MulticlassLogisticRegression,

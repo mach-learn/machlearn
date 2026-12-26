@@ -300,16 +300,22 @@ pub fn roc_auc_score_ovr(
 /// Every array has one entry per class, in `classes` order.
 #[pyclass(name = "ClassificationReport", frozen)]
 pub struct PyClassificationReport {
+    /// The classes, in sorted order.
     #[pyo3(get)]
     classes: Py<PyArray1<i64>>,
+    /// The precision of each class.
     #[pyo3(get)]
     precision: Py<PyArray1<f64>>,
+    /// The recall of each class.
     #[pyo3(get)]
     recall: Py<PyArray1<f64>>,
+    /// The F1 score of each class.
     #[pyo3(get)]
     f1: Py<PyArray1<f64>>,
+    /// The number of rows in each class, or their total weight.
     #[pyo3(get)]
     support: Py<PyAny>,
+    /// The fraction of rows predicted correctly, by weight if weighted.
     #[pyo3(get)]
     accuracy: f64,
 }

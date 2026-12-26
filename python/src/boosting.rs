@@ -71,9 +71,7 @@ impl PyGradientBoostingRegressor {
 
 /// Gradient-boosted decision-tree classification (binary).
 ///
-/// `fit` takes raw `records`/integer `targets` arrays rather than a
-/// `Dataset`, for the same reason as `LogisticRegression`: it requires a
-/// label type implementing `Ord`, which `f64` does not.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "GradientBoostingClassifier")]
 pub struct PyGradientBoostingClassifier {
     config: machlearn::GradientBoostingClassifier,
@@ -173,9 +171,7 @@ impl PyGradientBoostingClassifier {
 
 /// Gradient-boosted decision-tree classification for three or more classes.
 ///
-/// `fit` takes raw `records`/integer `targets` arrays rather than a
-/// `Dataset`, for the same reason as `LogisticRegression`: it requires a
-/// label type implementing `Ord`, which `f64` does not.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "MulticlassGradientBoostingClassifier")]
 pub struct PyMulticlassGradientBoostingClassifier {
     config: machlearn::MulticlassGradientBoostingClassifier,
@@ -275,8 +271,7 @@ impl PyMulticlassGradientBoostingClassifier {
 
 /// `AdaBoost` classification (binary).
 ///
-/// Same raw-array `fit` shape as `GradientBoostingClassifier`, for the same
-/// `Ord`-bound reason.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "AdaBoostClassifier")]
 pub struct PyAdaBoostClassifier {
     config: machlearn::AdaBoostClassifier,

@@ -55,10 +55,7 @@ impl PyKNeighborsRegressor {
 /// `weights` is `"uniform"` to count every neighbor equally, or `"distance"`
 /// to give closer neighbors more influence.
 ///
-/// `fit` takes raw `records`/integer `targets` arrays rather than a
-/// `Dataset`, for the same reason as `LogisticRegression`:
-/// `machlearn::KNeighborsClassifier::fit` requires a label type implementing
-/// `Ord`, which `f64` does not.
+/// `fit` takes `records` and integer `targets` rather than a `Dataset`.
 #[pyclass(name = "KNeighborsClassifier")]
 pub struct PyKNeighborsClassifier {
     config: machlearn::KNeighborsClassifier,
