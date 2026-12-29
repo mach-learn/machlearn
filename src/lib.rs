@@ -23,8 +23,8 @@ pub use crate::cluster::{
     DBSCAN, FittedDBSCAN, FittedGaussianMixture, FittedKMeans, GaussianMixture, KMeans, KMeansInit,
 };
 pub use crate::core::{
-    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, PredictProbabilities, Result,
-    Transform, sample_weights_by_class,
+    ClassWeight, Dataset, DatasetWithMissing, Fit, FitWeighted, MlError, Predict,
+    PredictProbabilities, Result, Samples, Transform, sample_weights_by_class,
 };
 #[cfg(feature = "serde")]
 pub use crate::core::{ENVELOPE_VERSION, ModelEnvelope};

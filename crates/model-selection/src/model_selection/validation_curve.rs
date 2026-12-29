@@ -1,10 +1,7 @@
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
-use super::{
-    CurveScores, Fold,
-    cross_validation::{select, validate_folds},
-};
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
+use super::{CurveScores, Fold, cross_validation::validate_folds};
+use machlearn_core::core::{Fit, MlError, Predict, Result, Samples};
 
 /// Scores a family of estimators built by sweeping one hyperparameter,
 /// fitted and evaluated on every fold, reporting both train and test
@@ -24,20 +21,20 @@ use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
 /// Returns an error when `param_range` is empty, folds are invalid,
 /// estimator construction, fitting, or prediction fails, or the scorer
 /// fails or returns a non-finite value.
-pub fn validation_curve<Target, Value, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn validation_curve<Data, Value, Factory, Estimator, Model, Prediction, Scorer>(
     param_range: &[Value],
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CurveScores>
 where
-    Target: Clone,
+    Data: Samples,
     Factory: Fn(&Value) -> Result<Estimator>,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     if param_range.is_empty() {
@@ -49,8 +46,8 @@ where
     for (point_index, value) in param_range.iter().enumerate() {
         let estimator = estimator_factory(value)?;
         for (fold_index, fold) in folds.iter().enumerate() {
-            let training = select(dataset, fold.train_indices())?;
-            let testing = select(dataset, fold.test_indices())?;
+            let training = dataset.select_rows(fold.train_indices())?;
+            let testing = dataset.select_rows(fold.test_indices())?;
             let model = estimator.fit(&training, ())?;
             let train_predictions = model.predict(training.records())?;
             let test_predictions = model.predict(testing.records())?;

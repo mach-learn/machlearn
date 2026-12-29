@@ -13,8 +13,19 @@ Changes to the Rust crates. The Python package, `machlearn-rs`, has
   `fit_with_missing`, and can stop early on held-out rows. The classifier
   handles two or more classes. With the `parallel` feature, large fits use
   several threads.
+- `DatasetWithMissing`, a dataset in which `NaN` marks a missing value, and the
+  `Samples` trait that it shares with `Dataset`. Splitting, cross-validation,
+  both searches, the two curves, and permutation importance now accept either.
+  Histogram gradient boosting can be fitted on it, and so can a pipeline that
+  imputes the missing values, which then happens inside each fold.
 - `MlError` variants for their options: `InvalidMaxBins`,
   `InvalidMaxLeafNodes`, `InvalidValidationFraction`, and `InvalidPatience`.
+
+### Changed
+
+- `train_test_split`, `weighted_rows`, `PipelineEstimator::fit`, and the
+  model-selection functions are generic over `Samples`. Existing calls compile
+  as before, unless they name the generic parameters explicitly.
 
 ## 0.3.0 (2026-12-26)
 

@@ -1,6 +1,6 @@
 # MachLearn development tracker
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 Status markers:
 
@@ -108,8 +108,8 @@ Status markers:
 - [x] Histogram-based gradient boosting with early stopping and missing values
       (`HistGradientBoostingRegressor`/`Classifier`, also bound in Python),
       checked against scikit-learn
-- [ ] Missing values in cross-validation and searches, which take a `Dataset`
-      and so reject `NaN`
+- [x] Missing values in cross-validation and searches
+      (`DatasetWithMissing` and the `Samples` trait)
 
 ## 12. Naive Bayes variants and additional clustering
 

@@ -25,6 +25,7 @@ root.
 | `group_and_time_splits`          | Folds that respect groups and time order                                                                     | `cargo run --example group_and_time_splits`                          |
 | `cross_validation`               | Independent per-fold model fitting and scoring                                                               | `cargo run --example cross_validation`                               |
 | `probability_scoring`            | Choosing a classifier by log loss and ROC AUC                                                                | `cargo run --example probability_scoring`                            |
+| `cross_validation_with_missing_values` | Cross-validation on records with missing values                                               | `cargo run --example cross_validation_with_missing_values`           |
 | `parameter_grid`                 | Deterministic hyperparameter Cartesian products                                                              | `cargo run --example parameter_grid`                                 |
 | `grid_search`                    | Cross-validated hyperparameter ranking                                                                       | `cargo run --example grid_search`                                    |
 | `randomized_search`              | Cross-validated ranking over a bounded random draw of a grid                                                 | `cargo run --example randomized_search`                              |

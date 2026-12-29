@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::marker::PhantomData;
 
-use machlearn::{Dataset, Fit, FitWeighted, MlError, Predict};
+use machlearn::{Dataset, DatasetWithMissing, Fit, FitWeighted, MlError, Predict, Samples};
 use ndarray::{Array1, ArrayView1, ArrayView2};
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
 use pyo3::exceptions::{PyTypeError, PyValueError};
@@ -119,6 +119,26 @@ impl Exceptions {
     }
 }
 
+/// Data a Python estimator can be trained on.
+pub trait FitData: Samples<Target: Target> {
+    /// Builds the positional arguments for an estimator's `fit`.
+    fn fit_arguments<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>>;
+}
+
+impl<T: Target> FitData for Dataset<T> {
+    fn fit_arguments<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        T::fit_arguments(py, self.records(), self.targets())
+    }
+}
+
+/// A Python `Dataset` cannot hold missing values, so the estimator receives
+/// records and targets, whatever their type.
+impl<T: Target> FitData for DatasetWithMissing<T> {
+    fn fit_arguments<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        (self.records().to_pyarray(py), self.targets().to_pyarray(py)).into_pyobject(py)
+    }
+}
+
 /// Builds and trains a new Python estimator for every fit.
 pub struct Estimator<'a, 'py> {
     pub factory: &'a Bound<'py, PyAny>,
@@ -128,15 +148,15 @@ pub struct Estimator<'a, 'py> {
 }
 
 impl<'a, 'py> Estimator<'a, 'py> {
-    fn fit_model<T: Target>(
+    fn fit_model<Data: FitData>(
         &self,
-        dataset: &Dataset<T>,
+        dataset: &Data,
         weights: Option<ArrayView1<'_, f64>>,
-    ) -> machlearn::Result<Model<'a, 'py, T>> {
+    ) -> machlearn::Result<Model<'a, 'py, Data::Target>> {
         let py = self.factory.py();
         let fit = || {
             let model = self.factory.call((), self.parameters.as_ref())?;
-            let arguments = T::fit_arguments(py, dataset.records(), dataset.targets())?;
+            let arguments = dataset.fit_arguments(py)?;
             call_fit(&model, arguments, weights)?;
             Ok(model)
         };
@@ -161,18 +181,18 @@ pub fn call_fit<'py>(
     Ok(())
 }
 
-impl<'a, 'py, T: Target> Fit<&Dataset<T>, ()> for Estimator<'a, 'py> {
-    type Fitted = Model<'a, 'py, T>;
+impl<'a, 'py, Data: FitData> Fit<&Data, ()> for Estimator<'a, 'py> {
+    type Fitted = Model<'a, 'py, Data::Target>;
 
-    fn fit(&self, dataset: &Dataset<T>, (): ()) -> machlearn::Result<Self::Fitted> {
+    fn fit(&self, dataset: &Data, (): ()) -> machlearn::Result<Self::Fitted> {
         self.fit_model(dataset, None)
     }
 }
 
-impl<T: Target> FitWeighted<&Dataset<T>, ()> for Estimator<'_, '_> {
+impl<Data: FitData> FitWeighted<&Data, ()> for Estimator<'_, '_> {
     fn fit_weighted(
         &self,
-        dataset: &Dataset<T>,
+        dataset: &Data,
         (): (),
         weights: ArrayView1<'_, f64>,
     ) -> machlearn::Result<Self::Fitted> {
@@ -214,8 +234,8 @@ impl<'a, 'py, T: Target> Model<'a, 'py, T> {
     }
 
     /// Wraps a model trained elsewhere, for targets of the dataset's type.
-    pub fn trained_on(
-        _: &Dataset<T>,
+    pub fn trained_on<Data: Samples<Target = T>>(
+        _: &Data,
         model: Bound<'py, PyAny>,
         response: Response,
         exceptions: &'a Exceptions,

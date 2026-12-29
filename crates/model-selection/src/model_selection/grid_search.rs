@@ -14,7 +14,7 @@ use super::{
     CrossValidationScores, Fold, ParameterGrid, ParameterSet,
     cross_validation::{cross_validate, cross_validate_with_weights, validate_folds},
 };
-use machlearn_core::core::{Dataset, Fit, FitWeighted, MlError, Predict, Result};
+use machlearn_core::core::{Fit, FitWeighted, MlError, Predict, Result, Samples};
 
 /// Whether larger or smaller cross-validation scores are preferred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,21 +120,21 @@ impl GridSearchResult {
 /// Returns an error when grid expansion or estimator construction fails, folds
 /// are invalid, fitting or prediction fails, or the scorer fails or returns a
 /// non-finite value.
-pub fn grid_search<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn grid_search<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone,
+    Data: Samples,
     Factory: Fn(&ParameterSet) -> Result<Estimator>,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     evaluate_candidates(grid.combinations()?, direction, |parameters| {
@@ -154,22 +154,22 @@ where
 /// count differs from the row count, a weight is negative or non-finite, or
 /// the weights do not have a positive, finite sum, in total or within the
 /// training rows of a fold.
-pub fn grid_search_with_weights<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn grid_search_with_weights<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone,
+    Data: Samples,
     Factory: Fn(&ParameterSet) -> Result<Estimator>,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,
@@ -195,23 +195,23 @@ where
 ///
 /// Returns the same errors as [`grid_search`].
 #[cfg(feature = "parallel")]
-pub fn grid_search_parallel<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn grid_search_parallel<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Factory: Fn(&ParameterSet) -> Result<Estimator> + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     evaluate_candidates_parallel(grid.combinations()?, direction, |parameters| {
@@ -229,24 +229,24 @@ where
 ///
 /// Returns the same errors as [`grid_search_with_weights`].
 #[cfg(feature = "parallel")]
-pub fn grid_search_parallel_with_weights<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn grid_search_parallel_with_weights<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Factory: Fn(&ParameterSet) -> Result<Estimator> + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,

@@ -116,6 +116,12 @@ model inputs reject it; first fit and apply `SimpleImputer` to raw arrays. The
 exception is `HistGradientBoostingRegressor` and
 `HistGradientBoostingClassifier`, which learn from missing values through
 `fit_with_missing` and accept them when predicting.
+
+To split, cross-validate, or search over such data, use `DatasetWithMissing`,
+which keeps `NaN`. Histogram gradient boosting can be fitted on it directly,
+and a `Pipeline` that starts with `SimpleImputer` imputes inside each fold, so
+no test row influences the fill values. See the
+`cross_validation_with_missing_values` example.
 Positive and negative infinity are invalid everywhere. Mean, median, and finite
 constant imputation strategies are available.
 

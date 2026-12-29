@@ -14,7 +14,7 @@ use super::{
     cross_validation::{cross_validate_parallel, cross_validate_parallel_with_weights},
     grid_search::evaluate_candidates_parallel,
 };
-use machlearn_core::core::{Dataset, Fit, FitWeighted, Predict, Result};
+use machlearn_core::core::{Fit, FitWeighted, Predict, Result, Samples};
 
 /// Evaluates and ranks `n_iter` randomly drawn assignments from a
 /// hyperparameter grid.
@@ -35,23 +35,23 @@ use machlearn_core::core::{Dataset, Fit, FitWeighted, Predict, Result};
 /// Returns an error when `n_iter` is zero, folds are invalid, fitting or
 /// prediction fails, or the scorer fails or returns a non-finite value.
 #[allow(clippy::too_many_arguments)]
-pub fn randomized_search<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn randomized_search<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     n_iter: usize,
     seed: u64,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone,
+    Data: Samples,
     Factory: Fn(&ParameterSet) -> Result<Estimator>,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     evaluate_candidates(
@@ -74,24 +74,24 @@ where
 /// the weights do not have a positive, finite sum, in total or within the
 /// training rows of a fold.
 #[allow(clippy::too_many_arguments)]
-pub fn randomized_search_with_weights<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn randomized_search_with_weights<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     n_iter: usize,
     seed: u64,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone,
+    Data: Samples,
     Factory: Fn(&ParameterSet) -> Result<Estimator>,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,
@@ -124,25 +124,25 @@ where
 /// Returns the same errors as [`randomized_search`].
 #[cfg(feature = "parallel")]
 #[allow(clippy::too_many_arguments)]
-pub fn randomized_search_parallel<Target, Factory, Estimator, Model, Prediction, Scorer>(
+pub fn randomized_search_parallel<Data, Factory, Estimator, Model, Prediction, Scorer>(
     grid: &ParameterGrid,
     n_iter: usize,
     seed: u64,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Factory: Fn(&ParameterSet) -> Result<Estimator> + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     evaluate_candidates_parallel(
@@ -166,7 +166,7 @@ where
 #[cfg(feature = "parallel")]
 #[allow(clippy::too_many_arguments)]
 pub fn randomized_search_parallel_with_weights<
-    Target,
+    Data,
     Factory,
     Estimator,
     Model,
@@ -177,21 +177,21 @@ pub fn randomized_search_parallel_with_weights<
     n_iter: usize,
     seed: u64,
     estimator_factory: Factory,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
     direction: ScoreDirection,
 ) -> Result<GridSearchResult>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Factory: Fn(&ParameterSet) -> Result<Estimator> + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,

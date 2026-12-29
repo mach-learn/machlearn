@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use ndarray::{Array1, ArrayView1, Axis};
 
-use crate::core::{Dataset, MlError, Result};
+use crate::core::{MlError, Result, Samples};
 
 /// Controls how much each class counts while a classifier is trained.
 ///
@@ -121,10 +121,10 @@ pub fn validate_sample_weights(weights: ArrayView1<'_, f64>, n_samples: usize) -
 /// Returns an error when the weight count differs from the row count, a
 /// weight is negative or non-finite, or the weights do not have a positive,
 /// finite sum.
-pub fn weighted_rows<'a, Target: Clone>(
-    dataset: &'a Dataset<Target>,
+pub fn weighted_rows<'a, Data: Samples + Clone>(
+    dataset: &'a Data,
     weights: ArrayView1<'_, f64>,
-) -> Result<(Cow<'a, Dataset<Target>>, Array1<f64>)> {
+) -> Result<(Cow<'a, Data>, Array1<f64>)> {
     validate_sample_weights(weights, dataset.n_samples())?;
 
     let kept: Vec<usize> = weights
@@ -136,10 +136,7 @@ pub fn weighted_rows<'a, Target: Clone>(
     if kept.len() == weights.len() {
         return Ok((Cow::Borrowed(dataset), weights.to_owned()));
     }
-    let remaining = Dataset::new(
-        dataset.records().select(Axis(0), &kept),
-        dataset.targets().select(Axis(0), &kept),
-    )?;
+    let remaining = dataset.select_rows(&kept)?;
     Ok((Cow::Owned(remaining), weights.select(Axis(0), &kept)))
 }
 

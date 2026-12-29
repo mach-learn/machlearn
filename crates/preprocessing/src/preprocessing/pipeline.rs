@@ -9,7 +9,7 @@ use super::{
     MinMaxScaler, PolynomialFeatures, SimpleImputer, StandardScaler,
 };
 use machlearn_core::core::{
-    Dataset, Fit, FitWeighted, Predict, PredictProbabilities, Result, Transform,
+    Dataset, Fit, FitWeighted, Predict, PredictProbabilities, Result, Samples, Transform,
     validate_feature_shape, validate_features, weighted_rows,
 };
 
@@ -181,18 +181,20 @@ impl<Estimator> PipelineEstimator<Estimator> {
     /// Fits every transformer step, then fits the estimator on the
     /// transformed features paired with `dataset`'s targets.
     ///
+    /// `dataset` may be a [`Dataset`], or a
+    /// [`DatasetWithMissing`](machlearn_core::core::DatasetWithMissing) when a
+    /// step such as [`SimpleImputer`] fills in the missing values.
+    ///
     /// # Errors
     ///
     /// Returns an error when any transformer step fails to fit or transform
     /// its input, the transformed features fail validation, or the estimator
     /// fails to fit.
-    pub fn fit<Target, Fitted>(
-        &self,
-        dataset: &Dataset<Target>,
-    ) -> Result<FittedPipelineEstimator<Fitted>>
+    pub fn fit<Data, Fitted>(&self, dataset: &Data) -> Result<FittedPipelineEstimator<Fitted>>
     where
-        Target: Clone,
-        for<'d> Estimator: Fit<&'d Dataset<Target>, (), Fitted = Fitted>,
+        Data: Samples,
+        Data::Target: Clone,
+        for<'d> Estimator: Fit<&'d Dataset<Data::Target>, (), Fitted = Fitted>,
     {
         self.fit_steps(dataset, |estimator, transformed| {
             estimator.fit(transformed, ())
@@ -210,26 +212,31 @@ impl<Estimator> PipelineEstimator<Estimator> {
     /// Returns the same errors as [`Self::fit`], and an error when the weight
     /// count differs from the row count, a weight is negative or non-finite,
     /// or the weights do not have a positive, finite sum.
-    pub fn fit_weighted<Target, Fitted>(
+    pub fn fit_weighted<Data, Fitted>(
         &self,
-        dataset: &Dataset<Target>,
+        dataset: &Data,
         weights: ArrayView1<'_, f64>,
     ) -> Result<FittedPipelineEstimator<Fitted>>
     where
-        Target: Clone,
-        for<'d> Estimator: FitWeighted<&'d Dataset<Target>, (), Fitted = Fitted>,
+        Data: Samples + Clone,
+        Data::Target: Clone,
+        for<'d> Estimator: FitWeighted<&'d Dataset<Data::Target>, (), Fitted = Fitted>,
     {
         let (dataset, weights) = weighted_rows(dataset, weights)?;
-        self.fit_steps(&dataset, |estimator, transformed| {
+        self.fit_steps(&*dataset, |estimator, transformed| {
             estimator.fit_weighted(transformed, (), weights.view())
         })
     }
 
-    fn fit_steps<Target: Clone, Fitted>(
+    fn fit_steps<Data, Fitted>(
         &self,
-        dataset: &Dataset<Target>,
-        fit_estimator: impl FnOnce(&Estimator, &Dataset<Target>) -> Result<Fitted>,
-    ) -> Result<FittedPipelineEstimator<Fitted>> {
+        dataset: &Data,
+        fit_estimator: impl FnOnce(&Estimator, &Dataset<Data::Target>) -> Result<Fitted>,
+    ) -> Result<FittedPipelineEstimator<Fitted>>
+    where
+        Data: Samples,
+        Data::Target: Clone,
+    {
         let fitted_pipeline = self.pipeline.fit(dataset.records())?;
         let transformed = fitted_pipeline.transform(dataset.records())?;
         let transformed_dataset = Dataset::new(transformed, dataset.targets().to_owned())?;
@@ -241,26 +248,28 @@ impl<Estimator> PipelineEstimator<Estimator> {
     }
 }
 
-impl<Target, Estimator, Fitted> Fit<&Dataset<Target>, ()> for PipelineEstimator<Estimator>
+impl<Data, Estimator, Fitted> Fit<&Data, ()> for PipelineEstimator<Estimator>
 where
-    Target: Clone,
-    for<'d> Estimator: Fit<&'d Dataset<Target>, (), Fitted = Fitted>,
+    Data: Samples,
+    Data::Target: Clone,
+    for<'d> Estimator: Fit<&'d Dataset<Data::Target>, (), Fitted = Fitted>,
 {
     type Fitted = FittedPipelineEstimator<Fitted>;
 
-    fn fit(&self, dataset: &Dataset<Target>, (): ()) -> Result<Self::Fitted> {
+    fn fit(&self, dataset: &Data, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
     }
 }
 
-impl<Target, Estimator, Fitted> FitWeighted<&Dataset<Target>, ()> for PipelineEstimator<Estimator>
+impl<Data, Estimator, Fitted> FitWeighted<&Data, ()> for PipelineEstimator<Estimator>
 where
-    Target: Clone,
-    for<'d> Estimator: FitWeighted<&'d Dataset<Target>, (), Fitted = Fitted>,
+    Data: Samples + Clone,
+    Data::Target: Clone,
+    for<'d> Estimator: FitWeighted<&'d Dataset<Data::Target>, (), Fitted = Fitted>,
 {
     fn fit_weighted(
         &self,
-        dataset: &Dataset<Target>,
+        dataset: &Data,
         (): (),
         weights: ArrayView1<'_, f64>,
     ) -> Result<Self::Fitted> {

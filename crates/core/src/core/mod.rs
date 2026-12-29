@@ -6,7 +6,7 @@ mod traits;
 mod validation;
 mod weights;
 
-pub use dataset::Dataset;
+pub use dataset::{Dataset, DatasetWithMissing, Samples};
 #[cfg(feature = "serde")]
 pub use envelope::{ENVELOPE_VERSION, ModelEnvelope};
 pub use error::{MlError, Result};
