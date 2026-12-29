@@ -241,7 +241,7 @@ fn a_target_inside_the_band_needs_no_support_vectors() {
     let data = Dataset::new(array![[0.0], [1.0]], array![5.0, 5.0]).unwrap();
     let model = SupportVectorRegressor::new().fit(&data).unwrap();
 
-    assert!(model.support_indices().is_empty());
+    assert_eq!(model.support_indices(), []);
     assert_close(model.predict(array![[9.0]].view()).unwrap(), &[5.0]);
 }
 
