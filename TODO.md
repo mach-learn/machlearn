@@ -124,6 +124,7 @@ Status markers:
 - [x] One-hot / dummy encoding for categorical features
 - [x] Polynomial and interaction feature generation
 - [x] Variance-threshold and univariate feature selection
+- [x] `ColumnTransformer` for per-column preprocessing, also bound in Python
 
 ## 14. Model selection and evaluation expansion
 

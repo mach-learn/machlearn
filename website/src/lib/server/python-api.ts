@@ -28,7 +28,7 @@ export interface Entry extends Member {
 /** Page order, with the binding files that belong to each group. */
 const groups: [title: string, id: string, files: string[]][] = [
 	['Data', 'data', ['dataset']],
-	['Preprocessing', 'preprocessing', ['preprocessing', 'feature_selection', 'pipeline']],
+	['Preprocessing', 'preprocessing', ['preprocessing', 'feature_selection', 'column_transformer', 'pipeline']],
 	['Linear models', 'linear-models', ['linear']],
 	['Trees and ensembles', 'trees', ['trees', 'boosting', 'hist_boosting']],
 	['Neighbors and naive Bayes', 'neighbors', ['neighbors', 'naive_bayes']],

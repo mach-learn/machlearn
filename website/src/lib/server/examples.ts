@@ -23,7 +23,7 @@ const groups: [title: string, pattern: RegExp][] = [
 	['Clustering and decomposition', /(kmeans|dbscan|mixture|pca)/],
 	['Metrics', /metrics$/],
 	['Model selection', /(split|fold|cross_|scoring|grid|search|curve|importance)/],
-	['Preprocessing', /(scaler|encoder|features|threshold|k_best|imputer|pipeline)/],
+	['Preprocessing', /(scaler|encoder|features|threshold|k_best|imputer|transformer|pipeline)/],
 	['Core types', /./]
 ];
 

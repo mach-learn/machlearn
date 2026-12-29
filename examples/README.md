@@ -16,6 +16,7 @@ root.
 | `select_k_best`                  | Univariate F-test scoring and top-k feature selection                                                        | `cargo run --example select_k_best`                                  |
 | `simple_imputer`                 | Explicit mean/median/constant imputation                                                                     | `cargo run --example simple_imputer`                                 |
 | `pipeline`                       | Ordered fitting without data leakage                                                                         | `cargo run --example pipeline`                                       |
+| `column_transformer`             | Different preprocessing for different columns                                                                | `cargo run --example column_transformer`                             |
 | `regression_metrics`             | MSE, RMSE, MAE, and R-squared                                                                                | `cargo run --example regression_metrics`                             |
 | `classification_metrics`         | Accuracy, confusion matrix, precision, recall, and F1                                                        | `cargo run --example classification_metrics`                         |
 | `probability_metrics`            | Binary log loss and tie-aware ROC AUC                                                                        | `cargo run --example probability_metrics`                            |

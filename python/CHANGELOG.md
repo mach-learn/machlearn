@@ -3,6 +3,13 @@
 Changes to the Python package, `machlearn-rs`. The Rust crates have
 [their own changelog](../CHANGELOG.md) and version number.
 
+## Unreleased
+
+### Added
+
+- `ColumnTransformer`, which applies different transformers to different
+  columns and drops or passes through the rest. It can be a `Pipeline` step.
+
 ## 0.4.0 (2026-12-29)
 
 ### Added

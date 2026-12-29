@@ -96,10 +96,11 @@ pub use crate::neighbors::{
     KNeighborsRegressor, Weighting,
 };
 pub use crate::preprocessing::{
-    FittedLabelEncoder, FittedMinMaxScaler, FittedOneHotEncoder, FittedPipeline,
-    FittedPipelineEstimator, FittedPolynomialFeatures, FittedSimpleImputer, FittedStandardScaler,
-    FittedTransformer, ImputationStrategy, LabelEncoder, MinMaxScaler, OneHotEncoder, Pipeline,
-    PipelineEstimator, PolynomialFeatures, SimpleImputer, StandardScaler, TransformerEstimator,
+    ColumnTransformer, FittedColumnTransformer, FittedLabelEncoder, FittedMinMaxScaler,
+    FittedOneHotEncoder, FittedPipeline, FittedPipelineEstimator, FittedPolynomialFeatures,
+    FittedSimpleImputer, FittedStandardScaler, FittedTransformer, ImputationStrategy, LabelEncoder,
+    MinMaxScaler, OneHotEncoder, Pipeline, PipelineEstimator, PolynomialFeatures, Remainder,
+    SimpleImputer, StandardScaler, TransformerEstimator,
 };
 pub use crate::tree::{
     DecisionTreeClassifier, DecisionTreeRegressor, FittedDecisionTreeClassifier,
