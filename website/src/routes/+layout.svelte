@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import favicon from '#lib/assets/favicon.svg';
+	import logoMark from '#lib/assets/logo-mark.svg';
 	import { CRATES_IO, DOCS_RS, PYPI, REPO } from '#lib/site.ts';
 	import type { LayoutProps } from './$types';
 
@@ -18,7 +19,10 @@
 <a class="skip" href="#content">Skip to content</a>
 
 <header class="wrap">
-	<a class="brand" href={resolve('/')}>MachLearn</a>
+	<a class="brand" href={resolve('/')}>
+		<img src={logoMark} alt="" width="32" height="32" />
+		MachLearn
+	</a>
 	<nav aria-label="Main">
 		<a href={resolve('/guide')} aria-current={section === 'guide' ? 'page' : undefined}>Guide</a>
 		<a href={resolve('/examples')} aria-current={section === 'examples' ? 'page' : undefined}>
@@ -67,13 +71,16 @@
 	header {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 0.25rem 2rem;
 		padding-block: 1.25rem;
 	}
 
 	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
 		font-size: 1.25rem;
 		font-weight: 700;
 		letter-spacing: -0.03em;

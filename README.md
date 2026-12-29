@@ -1,4 +1,9 @@
-# MachLearn
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo.svg" alt="MachLearn" width="340" height="64">
+  </picture>
+</h1>
 
 [![Rust](https://github.com/mach-learn/machlearn/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/mach-learn/machlearn/actions/workflows/rust.yml)
 [![Python](https://github.com/mach-learn/machlearn/actions/workflows/python.yml/badge.svg?branch=main)](https://github.com/mach-learn/machlearn/actions/workflows/python.yml)
