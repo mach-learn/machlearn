@@ -76,9 +76,9 @@ Status markers:
 - [x] Design a versioned model serialization envelope
 - [x] Model round-trip tests with the `serde` feature
 - [x] Optional CSV dataset loading
-- [x] Evaluate Arrow or Polars interoperability (see `docs/interop-evaluation.md`)
-- [x] Evaluate Python bindings with PyO3 (see `docs/interop-evaluation.md`)
-- [x] Evaluate WebAssembly support (see `docs/interop-evaluation.md`)
+- [x] Evaluate Arrow or Polars interoperability
+- [x] Evaluate Python bindings with PyO3
+- [x] Evaluate WebAssembly support
 
 ## 9. Quality and release gates
 
@@ -86,7 +86,7 @@ Status markers:
 - [x] Property tests for every numerical invariant
 - [x] Criterion benchmark suite and saved baselines
 - [x] Test default, no-default, and all-feature configurations in CI
-- [x] Audit dependencies and licenses (see `docs/dependency-license-audit.md`)
+- [x] Audit dependencies and licenses
 - [x] Complete API documentation and runnable examples
 - [x] Define minimum-supported-Rust-version testing
 - [x] Publish the `0.1.0` release
@@ -137,16 +137,14 @@ Status markers:
 
 - [x] Split the crate into a Cargo workspace (`machlearn-core`, `-metrics`,
       `-preprocessing`, `-linear`, `-trees`, `-unsupervised`,
-      `-model-selection`, with `machlearn` as a re-exporting facade) — the
-      prerequisite `docs/interop-evaluation.md` calls for before adding a
-      PyO3 binding crate as a new workspace member
+      `-model-selection`, with `machlearn` as a re-exporting facade) — a
+      prerequisite for adding a PyO3 binding crate as a new workspace member
 - [x] Arrow interoperability (`arrow` feature flag on `machlearn-preprocessing`,
       backed by `arrow-array`/`arrow-schema` rather than the heavier umbrella
       `arrow` crate): `arrays_from_record_batch` in the `io` module dispatches
       per Arrow numeric type into a dense `f64` `Array2`, mapping Arrow nulls
       to `NaN` and returning raw arrays (not a `Dataset`, which rejects `NaN`)
-      so callers impute with `SimpleImputer` first, exactly as
-      `docs/interop-evaluation.md` recommended; targets `arrow-rs` directly,
+      so callers impute with `SimpleImputer` first; targets `arrow-rs` directly,
       no bespoke Polars-specific path, since Polars is itself Arrow-backed
 - [x] PyO3 Python bindings — starter crate (`python/machlearn-python`):
       `Dataset`, `train_test_split`, `LinearRegression`, and `KMeans` bound
@@ -232,7 +230,7 @@ Status markers:
 - [x] Publish wheels / a PyPI release (`machlearn-rs` on PyPI)
 - [ ] WebAssembly wrapper crate (`wasm-bindgen`, published npm package) if a
       concrete consumer emerges — the library itself is already wasm-ready
-      for non-parallel use at zero further cost (see `docs/interop-evaluation.md`)
+      for non-parallel use at zero further cost
 - [x] A user guide beyond the README, with worked examples on real (non-synthetic) datasets
 
 ## Completed milestone exit criteria (sections 1-9)
