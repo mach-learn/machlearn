@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo.svg" alt="MachLearn" width="340" height="64">
+  </picture>
+</p>
+
 # mach_learn
 
 Python bindings for [MachLearn](https://github.com/mach-learn/machlearn), a

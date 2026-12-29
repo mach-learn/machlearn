@@ -1,3 +1,5 @@
+<p><img src="https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo.svg" alt="MachLearn" width="340" height="64"></p>
+
 # machlearn-rs
 
 Classical machine learning for NumPy arrays, implemented in Rust. These are

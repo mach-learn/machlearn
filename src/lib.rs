@@ -1,4 +1,8 @@
 #![doc = include_str!("../README.md")]
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo-mark.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/mach-learn/machlearn/main/assets/logo-mark.svg"
+)]
 // `MachLearn` is a project name rather than an API symbol. Requiring code
 // formatting for every occurrence makes the README less natural to read.
 #![allow(clippy::doc_markdown)]
