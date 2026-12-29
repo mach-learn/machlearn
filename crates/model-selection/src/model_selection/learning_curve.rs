@@ -1,10 +1,7 @@
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
-use super::{
-    CurveScores, Fold,
-    cross_validation::{select, validate_folds},
-};
-use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
+use super::{CurveScores, Fold, cross_validation::validate_folds};
+use machlearn_core::core::{Fit, MlError, Predict, Result, Samples};
 
 /// Scores one estimator fitted on growing training-set sizes, evaluated on
 /// every fold, reporting both train and test scores.
@@ -23,19 +20,19 @@ use machlearn_core::core::{Dataset, Fit, MlError, Predict, Result};
 /// Returns an error when `train_sizes` is empty, contains a size larger
 /// than some fold's available training rows, folds are invalid, fitting or
 /// prediction fails, or the scorer fails or returns a non-finite value.
-pub fn learning_curve<Target, Estimator, Model, Prediction, Scorer>(
+pub fn learning_curve<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
     train_sizes: &[usize],
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CurveScores>
 where
-    Target: Clone,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    Data: Samples,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_folds(folds, dataset.n_samples())?;
     if train_sizes.is_empty() {
@@ -45,7 +42,7 @@ where
     let mut train_scores = Array2::zeros((train_sizes.len(), folds.len()));
     let mut test_scores = Array2::zeros((train_sizes.len(), folds.len()));
     for (fold_index, fold) in folds.iter().enumerate() {
-        let testing = select(dataset, fold.test_indices())?;
+        let testing = dataset.select_rows(fold.test_indices())?;
         for (point_index, &size) in train_sizes.iter().enumerate() {
             if size > fold.train_indices().len() {
                 return Err(MlError::InsufficientSamples {
@@ -53,7 +50,7 @@ where
                     actual: fold.train_indices().len(),
                 });
             }
-            let training = select(dataset, &fold.train_indices()[..size])?;
+            let training = dataset.select_rows(&fold.train_indices()[..size])?;
             let model = estimator.fit(&training, ())?;
             let train_predictions = model.predict(training.records())?;
             let test_predictions = model.predict(testing.records())?;

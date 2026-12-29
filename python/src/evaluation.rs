@@ -1,7 +1,10 @@
 //! Cross-validation, hyperparameter search, score curves, and permutation
 //! importance for any Python estimator.
 
-use machlearn::{Dataset, ParameterGrid, ParameterSet, ParameterValue, ScoreDirection};
+use machlearn::{
+    Dataset, DatasetWithMissing, ParameterGrid, ParameterSet, ParameterValue, Samples,
+    ScoreDirection,
+};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -21,9 +24,9 @@ pub enum Splitter<'py> {
 }
 
 impl Splitter<'_> {
-    fn split<T: Target>(
+    fn split<Data: Samples<Target: Target>>(
         &self,
-        dataset: &Dataset<T>,
+        dataset: &Data,
         groups: Option<&Groups>,
     ) -> PyResult<Vec<machlearn::Fold>> {
         if groups.is_some() && !matches!(self, Self::GroupKFold(_)) {
@@ -37,7 +40,7 @@ impl Splitter<'_> {
                 .split(dataset.n_samples())
                 .map_err(to_py_err),
             Self::StratifiedKFold(splitter) => {
-                T::stratify(splitter.config, &dataset.targets().to_vec())
+                Data::Target::stratify(splitter.config, &dataset.targets().to_vec())
             }
             Self::GroupKFold(splitter) => {
                 let groups = groups
@@ -60,9 +63,11 @@ impl Splitter<'_> {
 }
 
 /// Runs a generic function with a dataset of whichever target type was given.
+/// Records with `NaN` make a `DatasetWithMissing`.
 macro_rules! with_dataset {
     ($records:expr, $targets:expr, $response:expr, |$dataset:ident| $body:expr) => {{
         let records = $records.as_array().to_owned();
+        let missing = records.iter().any(|value| value.is_nan());
         match $targets {
             Targets::Continuous(targets) => {
                 if matches!($response, Response::Probabilities) {
@@ -70,15 +75,22 @@ macro_rules! with_dataset {
                         "probabilities=True needs integer class targets",
                     ));
                 }
-                let $dataset = Dataset::new(records, targets).map_err(to_py_err)?;
-                $body
+                with_dataset!(@build missing, records, targets, |$dataset| $body)
             }
             Targets::Classes(targets) => {
-                let $dataset = Dataset::new(records, targets).map_err(to_py_err)?;
-                $body
+                with_dataset!(@build missing, records, targets, |$dataset| $body)
             }
         }
     }};
+    (@build $missing:ident, $records:ident, $targets:ident, |$dataset:ident| $body:expr) => {
+        if $missing {
+            let $dataset = DatasetWithMissing::new($records, $targets).map_err(to_py_err)?;
+            $body
+        } else {
+            let $dataset = Dataset::new($records, $targets).map_err(to_py_err)?;
+            $body
+        }
+    };
 }
 
 const fn response(probabilities: bool) -> Response {
@@ -104,6 +116,11 @@ const fn direction(maximize: bool) -> ScoreDirection {
 /// a class such as `LinearRegression` works as it is. Integer `targets` train
 /// classifiers with `fit(records, targets)`; float `targets` train regressors
 /// with `fit(Dataset(records, targets))`.
+///
+/// `records` may hold missing values (`NaN`). Regressors are then trained with
+/// `fit(records, targets)`, because a `Dataset` cannot hold them, so the
+/// estimator must accept that: `HistGradientBoostingRegressor` does, and so
+/// does a `Pipeline` that starts with a `SimpleImputer`.
 ///
 /// With `sample_weight`, each fold trains with its rows' weights, and
 /// `scorer` receives its test rows' weights as `sample_weight`.

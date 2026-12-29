@@ -3,7 +3,7 @@ use rand::{SeedableRng, seq::index};
 use rand_chacha::ChaCha8Rng;
 
 use crate::model_selection::ScoreDirection;
-use machlearn_core::core::{Dataset, MlError, Predict, Result};
+use machlearn_core::core::{MlError, Predict, Result, Samples};
 
 /// Per-feature, per-repeat score movements produced by
 /// [`permutation_importance`].
@@ -94,19 +94,19 @@ impl PermutationImportance {
 ///
 /// Returns an error when `n_repeats` is zero, or when predicting or scoring
 /// the baseline or any permuted feature matrix fails.
-pub fn permutation_importance<Model, Target, Prediction, Scorer>(
+pub fn permutation_importance<Model, Data, Prediction, Scorer>(
     model: &Model,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     scorer: Scorer,
     direction: ScoreDirection,
     n_repeats: usize,
     seed: u64,
 ) -> Result<PermutationImportance>
 where
-    Target: Clone,
+    Data: Samples,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     validate_n_repeats(n_repeats)?;
 

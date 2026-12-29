@@ -8,7 +8,7 @@ use rayon::prelude::*;
 
 use super::Fold;
 use machlearn_core::core::{
-    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_sample_weights,
+    Fit, FitWeighted, MlError, Predict, Result, Samples, validate_sample_weights,
 };
 
 /// Scores produced by evaluating an estimator across multiple folds.
@@ -51,7 +51,10 @@ impl CrossValidationScores {
 
 /// Fits and scores an estimator independently for every supplied fold.
 ///
-/// Each fit receives a newly selected training [`Dataset`]. Predictions are
+/// `dataset` is any [`Samples`], such as a [`Dataset`](machlearn_core::core::Dataset)
+/// or, for records with missing values, a
+/// [`DatasetWithMissing`](machlearn_core::core::DatasetWithMissing). Each fit
+/// receives newly selected training rows of the same type. Predictions are
 /// generated only for that fold's test features, preventing estimator or
 /// preprocessing state from leaking between folds. Scores retain fold order.
 ///
@@ -60,18 +63,18 @@ impl CrossValidationScores {
 /// Returns an error when fewer than two folds are supplied, a fold is not a
 /// complete and disjoint partition of the dataset, fitting or prediction
 /// fails, the scorer fails, or a scorer returns NaN or infinity.
-pub fn cross_validate<Target, Estimator, Model, Prediction, Scorer>(
+pub fn cross_validate<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CrossValidationScores>
 where
-    Target: Clone,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    Data: Samples,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     score_folds(dataset.n_samples(), folds, |fold| {
         score_fold(estimator, dataset, fold, &scorer)
@@ -87,20 +90,20 @@ where
 ///
 /// Returns the same errors as [`cross_validate`].
 #[cfg(feature = "parallel")]
-pub fn cross_validate_parallel<Target, Estimator, Model, Prediction, Scorer>(
+pub fn cross_validate_parallel<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CrossValidationScores>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
     score_folds_parallel(dataset.n_samples(), folds, |fold| {
         score_fold(estimator, dataset, fold, &scorer)
@@ -123,19 +126,19 @@ where
 /// non-finite, or the weights do not have a positive, finite sum. The
 /// training rows of every fold must have a positive total weight, and so must
 /// the test rows when the scorer uses weights.
-pub fn cross_validate_with_weights<Target, Estimator, Model, Prediction, Scorer>(
+pub fn cross_validate_with_weights<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CrossValidationScores>
 where
-    Target: Clone,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    Data: Samples,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,
@@ -156,21 +159,21 @@ where
 ///
 /// Returns the same errors as [`cross_validate_with_weights`].
 #[cfg(feature = "parallel")]
-pub fn cross_validate_parallel_with_weights<Target, Estimator, Model, Prediction, Scorer>(
+pub fn cross_validate_parallel_with_weights<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     folds: &[Fold],
     scorer: Scorer,
 ) -> Result<CrossValidationScores>
 where
-    Target: Clone + Sync,
+    Data: Samples + Sync,
     Estimator: Sync,
     Scorer: Sync,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,
@@ -257,46 +260,46 @@ fn validate_fold(fold: &Fold, fold_index: usize, n_samples: usize) -> Result<()>
     Ok(())
 }
 
-fn score_fold<Target, Estimator, Model, Prediction, Scorer>(
+fn score_fold<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     fold: &Fold,
     scorer: &Scorer,
 ) -> Result<f64>
 where
-    Target: Clone,
-    for<'dataset> Estimator: Fit<&'dataset Dataset<Target>, (), Fitted = Model>,
+    Data: Samples,
+    for<'dataset> Estimator: Fit<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted> Scorer:
-        Fn(ArrayView1<'actual, Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
+        Fn(ArrayView1<'actual, Data::Target>, ArrayView1<'predicted, Prediction>) -> Result<f64>,
 {
-    let training = select(dataset, fold.train_indices())?;
-    let testing = select(dataset, fold.test_indices())?;
+    let training = dataset.select_rows(fold.train_indices())?;
+    let testing = dataset.select_rows(fold.test_indices())?;
     let model = estimator.fit(&training, ())?;
     let predictions = model.predict(testing.records())?;
     scorer(testing.targets(), predictions.view())
 }
 
-fn score_fold_with_weights<Target, Estimator, Model, Prediction, Scorer>(
+fn score_fold_with_weights<Data, Estimator, Model, Prediction, Scorer>(
     estimator: &Estimator,
-    dataset: &Dataset<Target>,
+    dataset: &Data,
     weights: ArrayView1<'_, f64>,
     fold: &Fold,
     scorer: &Scorer,
 ) -> Result<f64>
 where
-    Target: Clone,
-    for<'dataset> Estimator: FitWeighted<&'dataset Dataset<Target>, (), Fitted = Model>,
+    Data: Samples,
+    for<'dataset> Estimator: FitWeighted<&'dataset Data, (), Fitted = Model>,
     for<'features> Model: Predict<ArrayView2<'features, f64>, Output = Array1<Prediction>>,
     for<'actual, 'predicted, 'weights> Scorer: Fn(
-        ArrayView1<'actual, Target>,
+        ArrayView1<'actual, Data::Target>,
         ArrayView1<'predicted, Prediction>,
         ArrayView1<'weights, f64>,
     ) -> Result<f64>,
 {
-    let training = select(dataset, fold.train_indices())?;
+    let training = dataset.select_rows(fold.train_indices())?;
     let training_weights = weights.select(Axis(0), fold.train_indices());
-    let testing = select(dataset, fold.test_indices())?;
+    let testing = dataset.select_rows(fold.test_indices())?;
     let testing_weights = weights.select(Axis(0), fold.test_indices());
     let model = estimator.fit_weighted(&training, (), training_weights.view())?;
     let predictions = model.predict(testing.records())?;
@@ -305,13 +308,4 @@ where
         predictions.view(),
         testing_weights.view(),
     )
-}
-
-pub(super) fn select<Target: Clone>(
-    dataset: &Dataset<Target>,
-    indices: &[usize],
-) -> Result<Dataset<Target>> {
-    let records = dataset.records().select(Axis(0), indices);
-    let targets = dataset.targets().select(Axis(0), indices);
-    Dataset::new(records, targets)
 }

@@ -649,3 +649,68 @@ def test_group_and_time_splits_reject_unsuitable_arguments():
         ml.TimeSeriesSplit(3, test_size=0)
     with pytest.raises(ValueError, match="samples are required"):
         ml.TimeSeriesSplit(3, gap=5).split(6)
+
+
+def test_model_selection_accepts_missing_values():
+    records = RECORDS.copy()
+    records[::7, 0] = np.nan
+    make_model = ml.HistGradientBoostingRegressor
+
+    scores = ml.cross_validate(make_model, records, VALUES, CV, ml.r2_score)
+    expected = []
+    for train, test in CV.split(60):
+        model = make_model()
+        model.fit(records[train], VALUES[train])
+        expected.append(ml.r2_score(VALUES[test], model.predict(records[test])))
+    np.testing.assert_allclose(scores, expected)
+
+    result = ml.grid_search(
+        make_model,
+        {"min_samples_leaf": [2, 10]},
+        records,
+        VALUES,
+        CV,
+        ml.r2_score,
+        maximize=True,
+    )
+    assert len(result) == 2
+
+    train_scores, _ = ml.learning_curve(
+        make_model, [20, 40], records, VALUES, CV, ml.r2_score
+    )
+    assert train_scores.shape == (2, 4)
+
+    model = make_model()
+    model.fit(records, VALUES)
+    importance = ml.permutation_importance(
+        model, records, VALUES, ml.r2_score, maximize=True
+    )
+    assert importance.importances.shape == (3, 5)
+
+
+def test_a_pipeline_imputes_missing_values_in_every_fold():
+    records = RECORDS.copy()
+    records[::7, 0] = np.nan
+
+    def make_model():
+        return ml.Pipeline([ml.SimpleImputer.mean()], ml.LinearRegression())
+
+    scores = ml.cross_validate(make_model, records, VALUES, CV, ml.r2_score)
+
+    expected = []
+    for train, test in CV.split(60):
+        model = make_model()
+        model.fit(records[train], VALUES[train])
+        expected.append(ml.r2_score(VALUES[test], model.predict(records[test])))
+    np.testing.assert_allclose(scores, expected)
+
+
+def test_missing_values_do_not_allow_infinity():
+    records = RECORDS.copy()
+    records[0, 0] = np.nan
+    records[1, 0] = np.inf
+
+    with pytest.raises(ValueError):
+        ml.cross_validate(
+            ml.HistGradientBoostingRegressor, records, VALUES, CV, ml.r2_score
+        )

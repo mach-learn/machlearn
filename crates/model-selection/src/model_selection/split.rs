@@ -1,8 +1,7 @@
-use ndarray::Axis;
 use rand::{SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 
-use machlearn_core::core::{Dataset, MlError, Result};
+use machlearn_core::core::{MlError, Result, Samples};
 
 /// Configuration for a train/test split.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,10 +78,10 @@ impl SplitOptions {
 ///
 /// Returns an error for a non-finite fraction, a fraction outside `(0, 1)`, or
 /// a dataset containing fewer than two samples.
-pub fn train_test_split<Target: Clone>(
-    dataset: &Dataset<Target>,
+pub fn train_test_split<Data: Samples>(
+    dataset: &Data,
     options: SplitOptions,
-) -> Result<(Dataset<Target>, Dataset<Target>)> {
+) -> Result<(Data, Data)> {
     if !options.test_fraction.is_finite()
         || options.test_fraction <= 0.0
         || options.test_fraction >= 1.0
@@ -119,13 +118,7 @@ pub fn train_test_split<Target: Clone>(
     }
 
     let (train_indices, test_indices) = indices.split_at(train_count);
-    let train = select(dataset, train_indices)?;
-    let test = select(dataset, test_indices)?;
+    let train = dataset.select_rows(train_indices)?;
+    let test = dataset.select_rows(test_indices)?;
     Ok((train, test))
-}
-
-fn select<Target: Clone>(dataset: &Dataset<Target>, indices: &[usize]) -> Result<Dataset<Target>> {
-    let records = dataset.records().select(Axis(0), indices);
-    let targets = dataset.targets().select(Axis(0), indices);
-    Dataset::new(records, targets)
 }

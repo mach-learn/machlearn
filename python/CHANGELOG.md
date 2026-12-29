@@ -10,6 +10,9 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
 - `HistGradientBoostingRegressor` and `HistGradientBoostingClassifier`, with
   missing values (`NaN`) and early stopping. The regressor's `fit` takes either
   a `Dataset`, or `records` and `targets` when the records have missing values.
+- `cross_validate`, `grid_search`, `randomized_search`, `learning_curve`,
+  `validation_curve`, and `permutation_importance` accept records with missing
+  values. Regressors are then fitted with `fit(records, targets)`.
 
 ## 0.3.0 (2026-12-26)
 

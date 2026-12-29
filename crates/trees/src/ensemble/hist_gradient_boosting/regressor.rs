@@ -11,7 +11,7 @@ use super::{
     settings::{EarlyStopping, Settings, shared_options},
 };
 use machlearn_core::core::{
-    Dataset, Fit, FitWeighted, MlError, Predict, Result, validate_features_allow_nan,
+    Fit, FitWeighted, MlError, Predict, Result, Samples, validate_features_allow_nan,
     validate_sample_weights,
 };
 
@@ -24,8 +24,9 @@ use machlearn_core::core::{
 ///
 /// `NaN` marks a missing value. Every split learns which side missing values
 /// go to; if a split saw none in training, they follow the larger child. Use
-/// [`Self::fit_with_missing`] to train on them, since [`Dataset`] rejects
-/// `NaN`.
+/// [`Self::fit_with_missing`] to train on them, or [`Self::fit`] with a
+/// [`DatasetWithMissing`](machlearn_core::core::DatasetWithMissing), since
+/// [`Dataset`](machlearn_core::core::Dataset) rejects `NaN`.
 ///
 /// ```
 /// use machlearn_trees::ensemble::HistGradientBoostingRegressor;
@@ -64,12 +65,16 @@ impl HistGradientBoostingRegressor {
         }
     }
 
-    /// Fits a dataset, which has no missing values.
+    /// Fits a [`Dataset`](machlearn_core::core::Dataset), or a
+    /// [`DatasetWithMissing`](machlearn_core::core::DatasetWithMissing).
     ///
     /// # Errors
     ///
     /// Returns the errors of [`Self::fit_with_missing`].
-    pub fn fit(&self, dataset: &Dataset<f64>) -> Result<FittedHistGradientBoostingRegressor> {
+    pub fn fit<Data: Samples<Target = f64>>(
+        &self,
+        dataset: &Data,
+    ) -> Result<FittedHistGradientBoostingRegressor> {
         self.fit_with_missing(dataset.records(), dataset.targets())
     }
 
@@ -79,9 +84,9 @@ impl HistGradientBoostingRegressor {
     /// # Errors
     ///
     /// Returns the errors of [`Self::fit_with_missing_weighted`].
-    pub fn fit_weighted(
+    pub fn fit_weighted<Data: Samples<Target = f64>>(
         &self,
-        dataset: &Dataset<f64>,
+        dataset: &Data,
         weights: ArrayView1<'_, f64>,
     ) -> Result<FittedHistGradientBoostingRegressor> {
         self.fit_with_missing_weighted(dataset.records(), dataset.targets(), weights)
@@ -174,18 +179,18 @@ impl<Target: Clone> TrainingRows<'_, Target> {
     }
 }
 
-impl Fit<&Dataset<f64>, ()> for HistGradientBoostingRegressor {
+impl<Data: Samples<Target = f64>> Fit<&Data, ()> for HistGradientBoostingRegressor {
     type Fitted = FittedHistGradientBoostingRegressor;
 
-    fn fit(&self, dataset: &Dataset<f64>, (): ()) -> Result<Self::Fitted> {
+    fn fit(&self, dataset: &Data, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
     }
 }
 
-impl FitWeighted<&Dataset<f64>, ()> for HistGradientBoostingRegressor {
+impl<Data: Samples<Target = f64>> FitWeighted<&Data, ()> for HistGradientBoostingRegressor {
     fn fit_weighted(
         &self,
-        dataset: &Dataset<f64>,
+        dataset: &Data,
         (): (),
         weights: ArrayView1<'_, f64>,
     ) -> Result<Self::Fitted> {

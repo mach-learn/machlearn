@@ -10,7 +10,7 @@ use super::{
     settings::{EarlyStopping, Settings, shared_options},
 };
 use machlearn_core::core::{
-    ClassWeight, Dataset, Fit, FitWeighted, MlError, Predict, PredictProbabilities, Result,
+    ClassWeight, Fit, FitWeighted, MlError, Predict, PredictProbabilities, Result, Samples,
 };
 
 /// Configures histogram-based gradient-boosted classification of two or more
@@ -77,12 +77,12 @@ impl HistGradientBoostingClassifier {
     /// # Errors
     ///
     /// Returns the errors of [`Self::fit_with_missing`].
-    pub fn fit<Label>(
+    pub fn fit<Data: Samples>(
         &self,
-        dataset: &Dataset<Label>,
-    ) -> Result<FittedHistGradientBoostingClassifier<Label>>
+        dataset: &Data,
+    ) -> Result<FittedHistGradientBoostingClassifier<Data::Target>>
     where
-        Label: Clone + Ord,
+        Data::Target: Clone + Ord,
     {
         self.fit_with_missing(dataset.records(), dataset.targets())
     }
@@ -93,13 +93,13 @@ impl HistGradientBoostingClassifier {
     /// # Errors
     ///
     /// Returns the errors of [`Self::fit_with_missing_weighted`].
-    pub fn fit_weighted<Label>(
+    pub fn fit_weighted<Data: Samples>(
         &self,
-        dataset: &Dataset<Label>,
+        dataset: &Data,
         weights: ArrayView1<'_, f64>,
-    ) -> Result<FittedHistGradientBoostingClassifier<Label>>
+    ) -> Result<FittedHistGradientBoostingClassifier<Data::Target>>
     where
-        Label: Clone + Ord,
+        Data::Target: Clone + Ord,
     {
         self.fit_with_missing_weighted(dataset.records(), dataset.targets(), weights)
     }
@@ -177,24 +177,24 @@ impl HistGradientBoostingClassifier {
     }
 }
 
-impl<Label> Fit<&Dataset<Label>, ()> for HistGradientBoostingClassifier
+impl<Data: Samples> Fit<&Data, ()> for HistGradientBoostingClassifier
 where
-    Label: Clone + Ord,
+    Data::Target: Clone + Ord,
 {
-    type Fitted = FittedHistGradientBoostingClassifier<Label>;
+    type Fitted = FittedHistGradientBoostingClassifier<Data::Target>;
 
-    fn fit(&self, dataset: &Dataset<Label>, (): ()) -> Result<Self::Fitted> {
+    fn fit(&self, dataset: &Data, (): ()) -> Result<Self::Fitted> {
         Self::fit(self, dataset)
     }
 }
 
-impl<Label> FitWeighted<&Dataset<Label>, ()> for HistGradientBoostingClassifier
+impl<Data: Samples> FitWeighted<&Data, ()> for HistGradientBoostingClassifier
 where
-    Label: Clone + Ord,
+    Data::Target: Clone + Ord,
 {
     fn fit_weighted(
         &self,
-        dataset: &Dataset<Label>,
+        dataset: &Data,
         (): (),
         weights: ArrayView1<'_, f64>,
     ) -> Result<Self::Fitted> {
