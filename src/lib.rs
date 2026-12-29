@@ -10,6 +10,7 @@
 pub use machlearn_core::core;
 pub use machlearn_linear::discriminant_analysis;
 pub use machlearn_linear::linear_model;
+pub use machlearn_linear::svm;
 pub use machlearn_metrics::metrics;
 pub use machlearn_model_selection::inspection;
 pub use machlearn_model_selection::model_selection;
@@ -101,6 +102,10 @@ pub use crate::preprocessing::{
     FittedSimpleImputer, FittedStandardScaler, FittedTransformer, ImputationStrategy, LabelEncoder,
     MinMaxScaler, OneHotEncoder, Pipeline, PipelineEstimator, PolynomialFeatures, Remainder,
     SimpleImputer, StandardScaler, TransformerEstimator,
+};
+pub use crate::svm::{
+    FittedSupportVectorClassifier, FittedSupportVectorRegressor, Gamma, Kernel,
+    SupportVectorClassifier, SupportVectorRegressor,
 };
 pub use crate::tree::{
     DecisionTreeClassifier, DecisionTreeRegressor, FittedDecisionTreeClassifier,

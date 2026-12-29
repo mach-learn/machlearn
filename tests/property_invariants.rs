@@ -791,3 +791,28 @@ proptest! {
         prop_assert!(scores.test_scores().iter().all(|value| value.is_finite() && *value >= 0.0));
     }
 }
+
+proptest! {
+    /// The dual constraints of a support vector machine: every coefficient is
+    /// within `C` of zero, and the coefficients sum to zero.
+    #[test]
+    fn support_vector_coefficients_satisfy_the_dual_constraints(
+        values in prop::collection::vec((-3.0..3.0_f64, -3.0..3.0_f64, -5.0..5.0_f64), 4..20),
+        c in 0.1..10.0_f64,
+    ) {
+        let records = Array2::from_shape_fn((values.len(), 2), |(row, column)| {
+            if column == 0 { values[row].0 } else { values[row].1 }
+        });
+        let targets = Array1::from_iter(values.iter().map(|value| value.2));
+        let data = machlearn::Dataset::new(records, targets).unwrap();
+        let model = machlearn::SupportVectorRegressor::new()
+            .with_c(c)
+            .unwrap()
+            .fit(&data)
+            .unwrap();
+
+        let coefficients = model.dual_coefficients();
+        prop_assert!(coefficients.iter().all(|value| value.abs() <= c + 1e-9));
+        prop_assert!(coefficients.sum().abs() < 1e-8);
+    }
+}

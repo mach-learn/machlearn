@@ -7,6 +7,11 @@ Changes to the Rust crates. The Python package, `machlearn-rs`, has
 
 ### Added
 
+- `SupportVectorClassifier` and `SupportVectorRegressor`, with linear, RBF,
+  polynomial, and sigmoid kernels, sample weights, and class weights. More than
+  two classes are handled one-vs-one. They do not predict probabilities.
+- `MlError` variants for their options: `InvalidPenalty`, `InvalidEpsilon`,
+  `InvalidGamma`, `InvalidKernelCoefficient`, and `NonFiniteKernel`.
 - `ColumnTransformer`, which applies different transformers to different
   columns and drops or passes through the rest. It can be a `Pipeline` step.
 - `MlError` variants for it: `EmptyColumnSelection`, `ColumnOutOfRange`, and

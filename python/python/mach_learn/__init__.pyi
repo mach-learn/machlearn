@@ -400,6 +400,58 @@ class MulticlassLogisticRegression:
     @property
     def intercepts(self) -> NDArray[np.float64]: ...
 
+class SupportVectorClassifier:
+    def __init__(
+        self,
+        c: float = 1.0,
+        kernel: Literal["linear", "rbf", "poly", "sigmoid"] = "rbf",
+        gamma: Literal["scale", "auto"] | float = "scale",
+        class_weight: Literal["balanced"] | None = None,
+        *,
+        degree: int = 3,
+        coef0: float = 0.0,
+        tolerance: float = 1e-3,
+        max_iterations: int = 10_000_000,
+    ) -> None: ...
+    def fit(
+        self,
+        records: NDArray[np.float64],
+        targets: NDArray[np.int64],
+        sample_weight: NDArray[np.float64] | None = None,
+    ) -> None: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[np.int64]: ...
+    def decision_function(
+        self, records: NDArray[np.float64]
+    ) -> NDArray[np.float64]: ...
+    @property
+    def classes(self) -> NDArray[np.int64]: ...
+    @property
+    def support_indices(self) -> NDArray[np.uintp]: ...
+    @property
+    def support_vectors(self) -> NDArray[np.float64]: ...
+
+class SupportVectorRegressor:
+    def __init__(
+        self,
+        c: float = 1.0,
+        kernel: Literal["linear", "rbf", "poly", "sigmoid"] = "rbf",
+        gamma: Literal["scale", "auto"] | float = "scale",
+        epsilon: float = 0.1,
+        *,
+        degree: int = 3,
+        coef0: float = 0.0,
+        tolerance: float = 1e-3,
+        max_iterations: int = 10_000_000,
+    ) -> None: ...
+    def fit(
+        self, dataset: Dataset, sample_weight: NDArray[np.float64] | None = None
+    ) -> None: ...
+    def predict(self, records: NDArray[np.float64]) -> NDArray[np.float64]: ...
+    @property
+    def support_indices(self) -> NDArray[np.uintp]: ...
+    @property
+    def support_vectors(self) -> NDArray[np.float64]: ...
+
 class RidgeRegression:
     def __init__(self, alpha: float, fit_intercept: bool = True) -> None: ...
     def fit(

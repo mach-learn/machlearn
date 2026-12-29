@@ -16,6 +16,7 @@ mod neighbors;
 mod options;
 mod pipeline;
 mod preprocessing;
+mod svm;
 mod trees;
 
 use pyo3::prelude::*;
@@ -30,6 +31,8 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<linear::PyLassoRegression>()?;
     m.add_class::<linear::PyElasticNetRegression>()?;
     m.add_class::<linear::PyLinearDiscriminantAnalysis>()?;
+    m.add_class::<svm::PySupportVectorClassifier>()?;
+    m.add_class::<svm::PySupportVectorRegressor>()?;
     m.add_class::<cluster::PyKMeans>()?;
     m.add_class::<cluster::PyDBSCAN>()?;
     m.add_class::<cluster::PyGaussianMixture>()?;

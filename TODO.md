@@ -235,6 +235,12 @@ Status markers:
       for non-parallel use at zero further cost
 - [x] A user guide beyond the README, with worked examples on real (non-synthetic) datasets
 
+## 16. Support vector machines
+
+- [x] `SupportVectorClassifier` (one-vs-one) and `SupportVectorRegressor`
+      with an SMO solver, checked against scikit-learn, also bound in Python
+- [ ] Probability estimates for the classifier (Platt scaling)
+
 ## Completed milestone exit criteria (sections 1-9)
 
 The original library roadmap is complete:

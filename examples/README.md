@@ -42,6 +42,8 @@ root.
 | `logistic_regression`            | Binary classification and class probabilities                                                                | `cargo run --example logistic_regression`                            |
 | `multiclass_logistic_regression` | One-vs-rest classification and normalized probabilities                                                      | `cargo run --example multiclass_logistic_regression`                 |
 | `linear_discriminant_analysis`   | Shared-covariance Gaussian discriminant scores and probabilities                                             | `cargo run --example linear_discriminant_analysis`                   |
+| `support_vector_classifier`      | Separating nonlinear classes with linear and RBF kernels                                                     | `cargo run --example support_vector_classifier`                      |
+| `support_vector_regressor`       | Fitting a curve with epsilon-support vector regression                                                       | `cargo run --example support_vector_regressor`                       |
 | `knn_classifier`                 | Voting among nearby points with uniform and distance weighting                                               | `cargo run --example knn_classifier`                                 |
 | `knn_regressor`                  | Averaging nearby targets with uniform and distance weighting                                                 | `cargo run --example knn_regressor`                                  |
 | `gaussian_naive_bayes`           | Per-class Gaussian fitting and normalized probabilities                                                      | `cargo run --example gaussian_naive_bayes`                           |

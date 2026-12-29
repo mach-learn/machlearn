@@ -7,6 +7,8 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
 
 ### Added
 
+- `SupportVectorClassifier` and `SupportVectorRegressor`, with linear, RBF,
+  polynomial, and sigmoid kernels.
 - `ColumnTransformer`, which applies different transformers to different
   columns and drops or passes through the rest. It can be a `Pipeline` step.
 

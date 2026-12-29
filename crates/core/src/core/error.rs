@@ -490,6 +490,31 @@ pub enum MlError {
     #[error("the number of iterations without change must be at least one; received {0}")]
     InvalidPatience(usize),
 
+    /// A support vector penalty is non-positive, NaN, or infinite.
+    #[error("C must be finite and positive; received {0}")]
+    InvalidPenalty(f64),
+
+    /// A support vector regression band is negative, NaN, or infinite.
+    #[error("epsilon must be finite and non-negative; received {0}")]
+    InvalidEpsilon(f64),
+
+    /// A kernel width coefficient is non-positive, NaN, or infinite.
+    #[error("gamma must be finite and positive; received {0}")]
+    InvalidGamma(f64),
+
+    /// A kernel constant term is NaN or infinite.
+    #[error("coef0 must be finite; received {0}")]
+    InvalidKernelCoefficient(f64),
+
+    /// A kernel overflowed for two training rows.
+    #[error("the kernel of rows {first_row} and {second_row} is not finite")]
+    NonFiniteKernel {
+        /// Zero-based first training row.
+        first_row: usize,
+        /// Zero-based second training row.
+        second_row: usize,
+    },
+
     /// A column transformer was given a transformer with no columns.
     #[error("a column selection must contain at least one column")]
     EmptyColumnSelection,
