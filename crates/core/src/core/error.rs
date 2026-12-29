@@ -489,6 +489,28 @@ pub enum MlError {
     /// An early-stopping patience is zero.
     #[error("the number of iterations without change must be at least one; received {0}")]
     InvalidPatience(usize),
+
+    /// A column transformer was given a transformer with no columns.
+    #[error("a column selection must contain at least one column")]
+    EmptyColumnSelection,
+
+    /// A selected column does not exist in the input.
+    #[error("column {column} is out of range for {feature_count} features")]
+    ColumnOutOfRange {
+        /// Zero-based selected column.
+        column: usize,
+        /// Number of columns in the input.
+        feature_count: usize,
+    },
+
+    /// A transformer returned a different number of rows from its input.
+    #[error("a transformer returned {actual} rows for {expected} input rows")]
+    MismatchedTransformedRows {
+        /// Number of input rows.
+        expected: usize,
+        /// Number of rows returned.
+        actual: usize,
+    },
 }
 
 /// Result type returned by `MachLearn` operations.

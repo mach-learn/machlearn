@@ -1,3 +1,4 @@
+mod column_transformer;
 mod label_encoder;
 mod min_max;
 mod one_hot_encoder;
@@ -6,6 +7,7 @@ mod polynomial_features;
 mod simple_imputer;
 mod standard;
 
+pub use column_transformer::{ColumnTransformer, FittedColumnTransformer, Remainder};
 pub use label_encoder::{FittedLabelEncoder, LabelEncoder};
 pub use min_max::{FittedMinMaxScaler, MinMaxScaler};
 pub use one_hot_encoder::{FittedOneHotEncoder, OneHotEncoder};

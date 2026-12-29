@@ -1,6 +1,7 @@
 mod boosting;
 mod callback;
 mod cluster;
+mod column_transformer;
 mod dataset;
 mod decomposition;
 mod error;
@@ -41,6 +42,7 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<preprocessing::PyOneHotEncoder>()?;
     m.add_class::<feature_selection::PyVarianceThreshold>()?;
     m.add_class::<feature_selection::PySelectKBest>()?;
+    m.add_class::<column_transformer::PyColumnTransformer>()?;
     m.add_class::<pipeline::PyPipeline>()?;
     m.add_class::<trees::PyDecisionTreeRegressor>()?;
     m.add_class::<trees::PyDecisionTreeClassifier>()?;
