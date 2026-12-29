@@ -1,0 +1,143 @@
+name: Release
+
+# Publishes the versions already on main: the crates to crates.io, the Python
+# package to PyPI, then the v<crate version> tag. Before running it, raise the
+# version numbers and date both changelogs in a pull request. Run it from the
+# Actions tab. It skips whatever is already published, so a failed run can be
+# run again.
+#
+# Both registries use trusted publishing, so there are no token secrets. Set it
+# up once, naming this repository, the workflow "release.yml", and the
+# environment "release":
+#   - crates.io: in the settings of each of the eight crates
+#   - PyPI: in the publishing settings of machlearn-rs
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+    steps:
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are only published from main."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the versions, changelogs, and tag
+        id: versions
+        run: |
+          package_version() { grep -m1 '^version = ' "$1" | cut -d'"' -f2; }
+          version=$(package_version Cargo.toml)
+          python_version=$(package_version python/Cargo.toml)
+          require_entry() {
+            grep -q "^## ${2//./\\.} (" "$1" || {
+              echo "::error::$1 has no dated entry for $2."
+              exit 1
+            }
+          }
+          require_entry CHANGELOG.md "$version"
+          require_entry python/CHANGELOG.md "$python_version"
+          tagged=$(git rev-parse -q --verify "refs/tags/v$version^{commit}" || true)
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::v$version already tags another commit. Raise the version first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  rust:
+    needs: check
+    uses: ./.github/workflows/rust.yml
+
+  python:
+    needs: check
+    uses: ./.github/workflows/python.yml
+
+  wheels:
+    needs: check
+    uses: ./.github/workflows/python-wheels.yml
+
+  # Publishing cannot be undone, so it waits for every test and wheel.
+  crates:
+    needs: [check, rust, python, wheels]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Find the crates that are not published yet
+        id: pending
+        run: |
+          packages=""
+          while read -r name version; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' \
+              -A "machlearn-release (https://github.com/$GITHUB_REPOSITORY)" \
+              "https://crates.io/api/v1/crates/$name/$version")
+            case "$status" in
+              200) echo "$name $version is already published" ;;
+              404) packages="$packages -p $name" ;;
+              *)
+                echo "::error::crates.io answered $status for $name $version."
+                exit 1
+                ;;
+            esac
+            sleep 1
+          done < <(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"')
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+        if: steps.pending.outputs.packages != ''
+      - name: Publish to crates.io
+        if: steps.pending.outputs.packages != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          PACKAGES: ${{ steps.pending.outputs.packages }}
+        run: cargo publish $PACKAGES
+
+  pypi:
+    needs: crates
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: machlearn-rs-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  tag:
+    needs: [check, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag the released commit
+        env:
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG already exists"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi

@@ -1,7 +1,7 @@
 name: Python wheels
 
-# Builds and tests the machlearn-rs distributions. It does not publish them:
-# download the "machlearn-rs-dist" artifact from the finished run.
+# Builds and tests the machlearn-rs distributions, collected in the
+# "machlearn-rs-dist" artifact. It does not publish them; release.yml does.
 on:
   push:
     branches: [ "main" ]
@@ -17,12 +17,13 @@ on:
       - "python/**"
       - ".github/workflows/python-wheels.yml"
   workflow_dispatch: {}
+  workflow_call: {}
 
 permissions:
   contents: read
 
 concurrency:
-  group: python-wheels-${{ github.ref }}
+  group: python-wheels-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
