@@ -490,6 +490,15 @@ pub enum MlError {
     #[error("the number of iterations without change must be at least one; received {0}")]
     InvalidPatience(usize),
 
+    /// A one-hot encoder met a category it did not see during fitting.
+    #[error("category at row {row}, column {column} was not observed during fitting")]
+    UnknownCategory {
+        /// Zero-based row containing the value.
+        row: usize,
+        /// Zero-based column containing the value.
+        column: usize,
+    },
+
     /// A column transformer was given a transformer with no columns.
     #[error("a column selection must contain at least one column")]
     EmptyColumnSelection,

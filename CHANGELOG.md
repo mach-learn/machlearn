@@ -9,8 +9,10 @@ Changes to the Rust crates. The Python package, `machlearn-rs`, has
 
 - `ColumnTransformer`, which applies different transformers to different
   columns and drops or passes through the rest. It can be a `Pipeline` step.
-- `MlError` variants for it: `EmptyColumnSelection`, `ColumnOutOfRange`, and
-  `MismatchedTransformedRows`.
+- `ColumnOneHotEncoder`, which one-hot encodes the categorical columns of a
+  feature matrix, for use on its own or inside a `ColumnTransformer`.
+- `MlError` variants for them: `EmptyColumnSelection`, `ColumnOutOfRange`,
+  `MismatchedTransformedRows`, and `UnknownCategory`.
 
 ## 0.4.0 (2026-12-29)
 
