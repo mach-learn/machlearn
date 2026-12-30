@@ -80,3 +80,32 @@ def test_requires_a_successful_fit_and_the_same_width():
     transformer.fit(RECORDS)
     with pytest.raises(ValueError, match="expected 3 features"):
         transformer.transform(RECORDS[:, :2])
+
+
+def test_one_hot_encodes_selected_columns():
+    records = np.array([[10.0, 1.0], [30.0, 2.0]])
+    encoder = ml.ColumnOneHotEncoder()
+    transformer = ml.ColumnTransformer(
+        [([1], encoder)], remainder="passthrough"
+    )
+    np.testing.assert_allclose(
+        transformer.fit_transform(records), [[1.0, 0.0, 10.0], [0.0, 1.0, 30.0]]
+    )
+    np.testing.assert_allclose(encoder.categories[0], [1.0, 2.0])
+
+
+def test_one_hot_unknown_categories():
+    training = np.array([[1.0], [2.0]])
+    unseen = np.array([[9.0]])
+    strict = ml.ColumnOneHotEncoder()
+    with pytest.raises(RuntimeError, match="fit"):
+        strict.transform(unseen)
+    strict.fit(training)
+    with pytest.raises(ValueError, match="not observed"):
+        strict.transform(unseen)
+
+    lenient = ml.ColumnOneHotEncoder(drop_first=True, handle_unknown="ignore")
+    lenient.fit(training)
+    np.testing.assert_allclose(lenient.transform(unseen), [[0.0]])
+    with pytest.raises(ValueError, match="handle_unknown"):
+        ml.ColumnOneHotEncoder(handle_unknown="skip")

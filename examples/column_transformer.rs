@@ -1,7 +1,8 @@
 //! Applying different preprocessing to different columns.
 
 use machlearn::{
-    ColumnTransformer, MinMaxScaler, Remainder, Result, SimpleImputer, StandardScaler,
+    ColumnOneHotEncoder, ColumnTransformer, MinMaxScaler, Remainder, Result, SimpleImputer,
+    StandardScaler,
 };
 use ndarray::array;
 
@@ -31,5 +32,14 @@ fn main() -> Result<()> {
         .with_columns([0], MinMaxScaler::default())
         .fit(training.view())?;
     println!("two views of age:\n{:?}", both.transform(training.view())?);
+
+    // Columns: age and a city code. Each city gets its own indicator column.
+    let records = array![[25.0, 2.0], [35.0, 0.0], [45.0, 1.0]];
+    let encoded = ColumnTransformer::new()
+        .with_columns([0], StandardScaler::default())
+        // A city unseen during fitting becomes all zeros instead of an error.
+        .with_columns([1], ColumnOneHotEncoder::new().with_ignore_unknown(true))
+        .fit(records.view())?;
+    println!("one-hot city:\n{:?}", encoded.transform(records.view())?);
     Ok(())
 }
