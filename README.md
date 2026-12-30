@@ -38,6 +38,7 @@ The current foundation provides:
 - explicit missing-value imputation;
 - extensible sequential preprocessing pipelines;
 - column transformers that preprocess different feature columns differently;
+- one-hot encoding of categorical feature columns;
 - regression and classification evaluation metrics;
 - binary probability metrics with strict probability validation;
 - deterministic balanced K-fold partitioning;

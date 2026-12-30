@@ -243,6 +243,7 @@ fn in_input_columns(mut error: MlError, columns: &[usize]) -> MlError {
     if let MlError::NonFiniteFeature { column, .. }
     | MlError::InfiniteFeature { column, .. }
     | MlError::NegativeFeature { column, .. }
+    | MlError::UnknownCategory { column, .. }
     | MlError::AllValuesMissing { column }
     | MlError::NonFiniteImputationStatistic { column } = &mut error
     {

@@ -43,6 +43,7 @@ fn _mach_learn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<preprocessing::PyPolynomialFeatures>()?;
     m.add_class::<preprocessing::PyLabelEncoder>()?;
     m.add_class::<preprocessing::PyOneHotEncoder>()?;
+    m.add_class::<preprocessing::PyColumnOneHotEncoder>()?;
     m.add_class::<feature_selection::PyVarianceThreshold>()?;
     m.add_class::<feature_selection::PySelectKBest>()?;
     m.add_class::<column_transformer::PyColumnTransformer>()?;

@@ -1,5 +1,5 @@
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::error::{require_fitted, to_py_err};
@@ -319,6 +319,81 @@ impl PyOneHotEncoder {
             .as_ref()
             .ok_or_else(|| PyRuntimeError::new_err("call fit() before reading classes"))?;
         Ok(fitted.classes().to_vec())
+    }
+}
+
+/// One-hot encoding of the categorical columns of a 2-D float array.
+///
+/// Every input column is categorical, and each distinct number in it is one
+/// category. Use it in a `ColumnTransformer` to encode only some columns.
+///
+/// With `handle_unknown="ignore"`, a category not seen during fitting is
+/// encoded as all zeros. The default, `"error"`, raises `ValueError`.
+#[pyclass(name = "ColumnOneHotEncoder")]
+pub struct PyColumnOneHotEncoder {
+    config: machlearn::ColumnOneHotEncoder,
+    fitted: Option<machlearn::FittedColumnOneHotEncoder>,
+}
+
+#[pymethods]
+impl PyColumnOneHotEncoder {
+    #[new]
+    #[pyo3(signature = (drop_first=false, handle_unknown="error"))]
+    fn new(drop_first: bool, handle_unknown: &str) -> PyResult<Self> {
+        let ignore_unknown = match handle_unknown {
+            "error" => false,
+            "ignore" => true,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "handle_unknown must be \"error\" or \"ignore\"; received \"{other}\""
+                )));
+            }
+        };
+        Ok(Self {
+            config: machlearn::ColumnOneHotEncoder::new()
+                .with_drop_first(drop_first)
+                .with_ignore_unknown(ignore_unknown),
+            fitted: None,
+        })
+    }
+
+    /// Learns the sorted categories of every column of `records`.
+    fn fit(&mut self, records: PyReadonlyArray2<'_, f64>) -> PyResult<()> {
+        self.fitted = Some(self.config.fit(records.as_array()).map_err(to_py_err)?);
+        Ok(())
+    }
+
+    /// Encodes every column of `records` as indicator columns.
+    fn transform<'py>(
+        &self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let fitted = require_fitted(&self.fitted, "transform()")?;
+        let encoded = fitted.transform(records.as_array()).map_err(to_py_err)?;
+        Ok(encoded.into_pyarray(py))
+    }
+
+    /// Fits to `records`, then immediately encodes them.
+    fn fit_transform<'py>(
+        &mut self,
+        py: Python<'py>,
+        records: PyReadonlyArray2<'_, f64>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        self.fit(records.clone())?;
+        self.transform(py, records)
+    }
+
+    /// Returns the sorted categories of each column, matching the order of
+    /// the output columns.
+    #[getter]
+    fn categories<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyArray1<f64>>>> {
+        let fitted = require_fitted(&self.fitted, "reading categories")?;
+        Ok(fitted
+            .categories()
+            .iter()
+            .map(|categories| PyArray1::from_slice(py, categories))
+            .collect())
     }
 }
 
