@@ -7,6 +7,8 @@ Changes to the Python package, `machlearn-rs`. The Rust crates have
 
 ### Added
 
+- `SupportVectorClassifier` and `SupportVectorRegressor`, with linear, RBF,
+  polynomial, and sigmoid kernels.
 - `ColumnOneHotEncoder`, which one-hot encodes the categorical columns of a
   float array, for use on its own or inside a `ColumnTransformer`.
 - `ColumnTransformer`, which applies different transformers to different

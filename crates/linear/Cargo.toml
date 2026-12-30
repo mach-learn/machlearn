@@ -1,6 +1,6 @@
 [package]
 name = "machlearn-linear"
-description = "Linear and regularized regression, logistic regression, and discriminant analysis models for MachLearn"
+description = "Linear and regularized regression, logistic regression, discriminant analysis, and support vector machine models for MachLearn"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

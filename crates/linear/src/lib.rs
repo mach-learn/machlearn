@@ -9,3 +9,5 @@
 pub mod discriminant_analysis;
 /// Linear estimators for regression and, later, classification.
 pub mod linear_model;
+/// Support vector machines with linear and nonlinear kernels.
+pub mod svm;

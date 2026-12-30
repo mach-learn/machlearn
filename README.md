@@ -53,6 +53,8 @@ The current foundation provides:
 - ordinary least-squares linear regression backed by column-pivoted QR;
 - L2-regularized ridge regression with an unpenalized intercept;
 - binary logistic regression with deterministic classes and probabilities;
+- support vector classification and regression with linear, RBF, polynomial,
+  and sigmoid kernels;
 - one-vs-rest multiclass logistic regression with normalized probabilities;
 - configurable convergence reporting and stopping criteria for iterative solvers;
 - k-nearest-neighbors classification and regression with uniform or distance weighting;
