@@ -3,7 +3,7 @@
 Changes to the Rust crates. The Python package, `machlearn-rs`, has
 [its own changelog](python/CHANGELOG.md) and version number.
 
-## Unreleased
+## 0.5.0 (2027-01-01)
 
 ### Added
 
