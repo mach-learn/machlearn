@@ -93,6 +93,7 @@ Status markers:
 - [x] Publish the `0.2.0` release (see `CHANGELOG.md`)
 - [x] Publish the `0.3.0` release (see `CHANGELOG.md`)
 - [x] Publish the `0.4.0` release (see `CHANGELOG.md`)
+- [x] Publish the `0.5.0` release (see `CHANGELOG.md`)
 
 ## 10. Regularized and additional linear models
 
@@ -255,7 +256,7 @@ The original library roadmap is complete:
 - property tests cover cross-cutting numerical invariants, and a Criterion benchmark suite exists;
 - dependency licenses are audited, the MSRV is verified, and the crate has a chosen license.
 
-`0.4.0` is published on crates.io and tagged `v0.4.0`.
+`0.5.0` is published on crates.io and tagged `v0.5.0`.
 
 ## Next milestone exit criteria
 
